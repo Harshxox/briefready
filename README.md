@@ -24,6 +24,8 @@ Refreshing or closing the tab clears the session. Local rules can miss requireme
 ## What works today
 
 - Keep original text, exact source positions and IDs alongside draft decisions.
+- Extract work, features, owners, counts, dates, constraints, exclusions and acceptance criteria using local English rules. Inspect possible conflicts and review the source before approving anything.
+- Filter the decisions by status. Use **Applies to** to link details to a deliverable. Select the right words in the editor and choose **Replace quotes** to correct evidence.
 - Review extracted fields separately from their classification. Require a second approval for the current client preview.
 - Link replies to decisions, withdraw a reply and preserve independently supported items. Cancel a task with its direct dependents.
 - Keep private assumptions out of client copy. The build makes no model calls and stores no drafts on disk. Paste and Copy are explicit user actions.
@@ -52,15 +54,17 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | src/ui/ | Request, review, evidence editor and client preview screens |
 | src/workflow.ts | Editor changes, source selection and copy fallback |
 | scripts/ | Static build and local preview server |
-| src/draft.ts | Preliminary local suggestions and sample requests |
+| src/draft.ts | Local analysis, gaps, task links and sample requests |
+| src/clauses.ts and src/language.ts | Source offsets, list context, wording, quantities and dates |
+| src/conflicts.ts | Compare access, scope, quantities, budgets and deadlines within one request |
 | src/model.ts | Typed decisions, error codes, evidence span checks |
 | src/review.ts | One in-memory session, approvals, dependencies and preview invalidation |
 | src/privacy.ts and src/client.ts | Device policy, basic sensitive-text warnings and client-facing text |
 | backend/ | Health endpoint and proposed extraction response validation |
 | tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
 
 ## Contributions
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, backend contract, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.
+Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis rules, backend contract, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.

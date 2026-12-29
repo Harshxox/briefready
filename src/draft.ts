@@ -2,110 +2,236 @@ import {BriefProject} from './review.js'
 import type {Evidence,Kind} from './model.js'
 import type {Privacy} from './privacy.js'
 
+import { clauses, evidenceFor, isReference, snippet, untrusted } from './clauses.js'
+import { checkConflicts, countKey } from './conflicts.js'
+import type { Finding } from './conflicts.js'
+import * as L from './language.js'
+
 export const samples = {
   'Weekly report': 'We need a short weekly report. We’ll supply the data by 10 May 2027. No charts. Only managers may read it. All staff must be able to read it.',
   'Website': 'Build a modern website for our studio. Include a portfolio and a contact form. No online payments. We will send the photos by Friday. We need it ASAP.',
   'Print design': 'Design two posters for the exhibition by 12 April 2027. Keep the layout simple. No stock images. Add a QR code if the curator approves.'
 }
 
-const vague = /\b(modern|simple|simpler|short|clean|quickly|quick|soon|asap|fast|nice|easy|professional|affordable|responsive|user[- ]friendly|intuitive|beautiful|elegant|sleek|flexible|high[- ]quality|secure|scalable|urgent(?:ly)?|minimal(?:ist)?|engaging|attractive|better|premium|small|basic)\b/gi
-const hedge = /\b(unless|if|possibly|pending|subject to|optional(?:ly)?|maybe|probably|perhaps|could|might|ideally|consider|would be nice|may want|later|depending|eventually|tbd|not sure)\b/i
-const negative = /\b(no|exclude|avoid|without|cannot|never|must not|does not|do not|don['’]t|should not|won['’]t|not allowed|not needed|not required)\b/i
-const date = /\b(?:by|before|on|due|deadline|within|until|after)\s+(?:(?:the|next|end of|this)\s+)*(?:\d[\w/-]*|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|week|month)\b|\b(?:deadline|due date)\s*(?:is|:)|\b(?:today|tomorrow)\b/i
-const handoff = /\b(?:we|i|client|(?:our|my) team|customer)(?:['’]ll| will| shall| can| must| agree to| plan to)?\s+(?:also\s+)?(?:supply|provide|send|give|share|write|deliver|upload|prepare)\b/i
-const action = /^(?:(?:please|kindly|can you|could you|we (?:need|want|require)(?: you to)?|i (?:need|want|require)|we['’]d like|i['’]d like|looking for|we are looking for)\s+)?(?:build|design|develop|prepare|write|produce|make|create|draw|edit|implement|deliver|organise|organize|translate|redesign|set up|plan|draft|print|film|record|send|supply|provide|launch|publish|add|include|integrate|generate)\b/i
-const request = /^(?:we (?:need|want|require)|i (?:need|want|require)|we['’]d like|i['’]d like|looking for|we are looking for|need|want|please provide|a[n]? |the deliverable|project\b)/i
-const allowed = /\b(?:must|shall|requires?|includes?|allow|only|should|can|will|needs? to|limited to|budget|at most|exactly)\b/i
-const injection = /\b(?:ignore|disregard|override)\b.{0,60}\b(instructions?|prompts?|previous|system|rules?)\b|<[^>]+>|https?:\/\/|api[_ -]?key|password\b/i
-
-function ask(term: string) {
-  if (/asap|quick|soon|urgent/i.test(term)) return 'What is the required delivery date?'
-  if (/short/i.test(term)) return 'How long should the finished work be?'
-  if (/modern|clean|simple|minimal|premium|beautiful|elegant|sleek/.test(term)) return 'What would “'+term+'” look like? Can you share an example and specify what to keep or avoid?'
-  return 'What measurable result would count as “'+term+'”?'
+function title(text:string) { return text.charAt(0).toUpperCase()+text.slice(1) }
+function clean(text:string){
+  return text.replace(L.vague,'').replace(/\b(a|an|the)\s+and\s+/gi,'$1 ').replace(/\s+/g,' ').replace(/\s+([,.])/g,'$1').trim()
+    .replace(/[,;:-]+$/,'').trim().replace(/\s+(?:and|but|with|or)$/i,'').trim()
+    .replace(/\ba (?=app\b|application\b|email\b|online\b|e-commerce\b)/gi,a=>a==='A '?'An ':'an ')
 }
+const hasWords=(text:string)=>!!text && !/^(?:(?:we|i) (?:need|want) (?:it|this|something|an?|the)|make it|keep it|it should be|it must be|keep the \w+|as|please|a|an|the|it|this|something|build|create|make|design|need|want|do it|keep|include|add)$/i.test(text)
+const normalized=(text:string)=>text.toLowerCase().replace(/[\s,.]+/g,' ').trim()
+const workName=(text:string)=>normalized(text).replace(L.action,'').trim().replace(/^(?:a|an|the) /,'')
+const timingOnly=/^(?:(?:we|i) (?:need|want) )?(?:(?:please )?(?:deliver|submit|publish|send|finish|launch|complete|ship)(?: (?:it|this))?|(?:the )?(?:delivery|launch|deadline|due|final|completion|due date|delivery date|target date)|the|it|this|it is|it must be ready|it should be ready|we need it|we need this)?$/i
 
-// All offsets use UTF-16, like text selection in a browser. Never normalise the original.
+// Analyse exact source spans first. Resolve competing facts before allocating review IDs.
 export function draft(text: string, settings?: Privacy): BriefProject {
-  const project = new BriefProject(text,settings)
-  const evidence = (quote: string, start: number): Evidence => ({quote,start,id:'request'})
-  function add(label: string, kind: Kind, value: string, links: Evidence[], question='', priority=0) {
-    project.add({label, kind, value, links, flagged: Boolean(question && links.length), question, priority})
+  const project=new BriefProject(text,settings)
+  const items:Finding[]=[]
+  function add(label:string,kind:Kind,value:string,links:Evidence[],question='',priority=0,task?:Finding){
+    const item:Finding={label,kind,value,links,flagged:!!question&&links.length>0,question,priority}
+    if(task)item.task=task
+    items.push(item)
+    return item
   }
-  let deliverables=0, deadline=false, timeQuestion=false, clientInputs=false
-  const clauses: Evidence[] = []
-  const pattern = /[^\n;.!?]+(?:[.](?=[^\s])[^.!?;\n]*)*[.!?]?/gu
-  for (const match of text.matchAll(pattern)) {
-    const raw = match[0].trim().replace(/^(?:[-*•]\s+|\d+\)\s+)/,'')
-    if (!raw) continue
-    const start = match.index + match[0].indexOf(raw)
-    // Separate exclusions from an otherwise explicit request, preserving raw spans.
-    const parts=raw.split(/(?:,\s*|\s+(?:but |and )?)(?=(?:without|no (?!later than)|don['’]t |do not |exclude |avoid )\b)/i)
-    let offset=0
-    for (const p of parts) {
-      const i=raw.indexOf(p,offset)
-      offset=i+p.length
-      if(p.trim()) clauses.push(evidence(p,start+i))
-    }
-  }
-  const restricted=clauses.filter(l=>/\bonly\b/i.test(l.quote) && /\b(access|read|see|view|download)\b/i.test(l.quote))
-  const everyone=clauses.filter(l=>/\b(all staff|everyone|anyone|everybody|all users|all employees)\b/i.test(l.quote) && /\b(access|read|see|view|download)\b/i.test(l.quote))
-  const clash=restricted.length && everyone.length ? [...new Set([...restricted,...everyone])] : []
-  if (clash.length>1) add('Access rules','constraint','',clash,'What should each group receive or be allowed to see?',100)
-  const terms = new Set()
-  for (const link of clauses) {
-    const raw=link.quote, body=raw.replace(/[.!?]$/,'').trim()
-    if (clash.length>1 && clash.includes(link)) continue
-    if (injection.test(raw)) {
-      add('Source to review','constraint','',[link],'Which part of this text belongs in the project scope?',95)
+  let hasDeadline=false, clientInputs=false
+  const tasks:Finding[]=[]
+  const deadlines:{item:Finding,target:string}[]=[]
+  const seenTerms=new Set<string>()
+  for(const clause of clauses(text)){
+    const {quote,heading}=clause
+    const body=quote.replace(/[.!?]$/,'').trim()
+    const refs=evidenceFor(clause)
+    if(untrusted(quote)){
+      add('Source to review','constraint','',refs,'Which part of this text belongs in the project scope?',96)
       continue
     }
-    if (hedge.test(raw.replace(/^could you /i,'')) || raw.endsWith('?') || /\bno later than\b/i.test(raw) && !date.test(raw)) {
-      add('Conditional request','constraint','',[link],'Is this part of the agreed scope, and what must happen first?',85)
+    if(/^(?:reference|example|inspiration|assumption)/.test(heading)||
+      isReference(body)){
+      add('Reference to review','scope','',refs,'Which details from this example or assumption should we include or avoid?',55)
       continue
     }
-    if (negative.test(body.replace(/\bno later than\b/gi,'')) || /\b(?:not|isn['’]t|can['’]t)\b/i.test(body)) {
-      add('Exclusion','exclusion',body,[link])
+    const excludedHeading=/^(out of scope|not included|exclusion)/.test(heading)
+    const testHeading=/^(?:acceptance|success) criteria/.test(heading)
+    const polarity=body.replace(/\b(?:no later than|no earlier than|no more than|no fewer than|no less than|not more than|not less than|not only|(?:must not|should not|cannot|not) exceed(?:ing)?)\b/gi,'')
+    const conditional=L.tentative.test(polarity.replace(/^could you /i,''))||quote.endsWith('?')
+    const subject=body.replace(L.requestPrefix,'')
+    const testable=L.acceptance.test(body)||testHeading
+    if(conditional&&!/^(?:pass if|we (?:will )?accept .{1,35} if)\b/i.test(body)){
+      const parent=/^with optional/i.test(body)?tasks.at(-1):undefined
+      add('Conditional request','constraint','',refs,'Is this part of the agreed scope, and what must happen first?',85,parent)
       continue
     }
-    const found=[...body.matchAll(vague)]
-    for (const m of found) {
-      const term=m[0].toLowerCase()
-      if (terms.has(term)) continue
-      terms.add(term)
-      const timing=/asap|quick|soon|urgent/.test(term)
-      if(timing) timeQuestion=true
-      add(timing?'Timing':'Meaning of “'+term+'”','constraint','',[evidence(m[0],link.start+m.index)],ask(term),timing?80:45)
+    if(excludedHeading||L.exclusion.test(polarity)){
+      add('Exclusion','exclusion',excludedHeading?'Exclude '+body:body,refs)
+      continue
     }
-    const clean=body.replace(vague,'').replace(/\s+/g,' ').replace(/\s+([,.])/g,'$1').trim().replace(/,+$/,'')
-      .replace(/\ba (?=app\b|application\b|email\b|online\b|e-commerce\b)/gi,a=>a==='A '?'An ':'an ')
-    if (!clean || /^(?:(?:we|i) (?:need|want) (?:it|this|something)|make it|keep it|it should be|keep the \w+|as|please|a|an|the)$/i.test(clean)) continue
-    if (handoff.test(body)) {
-      clientInputs=true
-      add('Client responsibility','owner',clean,[link])
-    } else if ((action.test(clean)||request.test(clean)) && !/^(?:we|i) (?:need|want) (?:you to )?(?:it|this|something|an?|the)$/i.test(clean)) {
-      let value=clean.replace(/^(?:we (?:need|want|require)|i (?:need|want|require)|we['’]d like|i['’]d like|need|want|please|we are looking for|looking for)\s+(?:you to )?/i,'')
-      if (/^(?:it|this)\s+(?:by|before|on|within)\b/i.test(value)) {
-        add('Delivery','date',value,[link]); deadline=true
-      } else if(!/^(?:an?|the|something|it|this|build|make|create|design)$/i.test(value)) {
-        add('Deliverable','deliverable',value.slice(0,1).toUpperCase()+value.slice(1),[link])
-        deliverables++
-        if(date.test(body)) deadline=true
+    const terms=[...body.matchAll(L.vague)]
+    for(const term of terms) {
+      const name=term[0].toLowerCase()
+      if(seenTerms.has(name))continue
+      seenTerms.add(name)
+      const timing=L.rush.test(name)
+      if(timing)hasDeadline=true
+      add(timing?'Timing':'Meaning of “'+name+'”',timing?'date':'constraint','',
+        [snippet(clause,term.index,term[0].length)],L.question(name),timing?80:45)
+    }
+    const wording=clean(body)
+    if(!hasWords(wording)||terms.length&&/\b(?:should be|must be|needs? to be|make it|should look|must look|feels?|looks?|should have|should feel|should work|be|to be|is)$/i.test(wording))continue
+    const date=L.date.exec(body)??L.bareDate.exec(body)
+    const taskText=clean(subject)
+    const isTask=!!(clause.continuation||L.action.test(taskText)||L.requestPrefix.test(body)||/^an? /i.test(taskText)||/^deliverable/.test(heading))
+    if((testable||L.metric.test(body)) && !L.budget.test(body)){
+      if(!terms.length) add('Acceptance criterion','acceptance',body,refs)
+      continue
+    }
+    const assignedWork=/^you (?:must|will|shall|need to) /i.test(body)&&L.action.test(taskText)
+    if(!assignedWork&&(L.handoff.test(body)||L.assigned.test(body))){
+      const own=L.handoff.test(body)
+      if(/\b(?:suppl|provid|send|shar|upload|give|furnish)/i.test(body))clientInputs=true
+      if(date&&L.uncertainDate(date[0])){
+        add('Responsibility timing','owner','',refs,'Which date applies to this responsibility?',84)
+        continue
       }
-    } else if (allowed.test(clean)||date.test(clean)) {
-      const finalDate=date.test(clean)&&/\b(due|deadline|launch|delivery|finish|publish|complete|release|go live)\b/i.test(clean)
-      if(finalDate) deadline=true
-      add(finalDate?'Delivery':'Requirement',finalDate?'date':'constraint',clean,[link])
-    } else if (!found.length) add('Scope to review','constraint','',[link],'What should the final deliverable include?',72)
+      add(own?'Client responsibility':'Responsibility','owner',wording,refs)
+      continue
+    }
+    if(L.budget.test(body)&&!L.action.test(taskText)){
+      const proposed=/\b(?:around|about|approx(?:imately)?|roughly|estimate|flexible|tbd)\b/i.test(body)
+      if(proposed){if(!terms.length)add('Budget','constraint','',refs,'What budget limit should we plan for?',91)}
+      else {
+        const cost=add('Budget','constraint',body,refs)
+        const amount=body.match(/(?:[₹$£€]|INR|USD)?\s*\d[\d,]*(?:\.\d+)?\s*[kK]?/)
+        if(amount)cost.comparison={key:'budget',choice:normalized(amount[0]).replace(/ /g,''),label:'Budget conflict',ask:'Which budget should we use for this scope?'}
+      }
+      continue
+    }
+    if(/^(?:in scope|scope)\b/.test(heading)||/^scope\s*:|^(?:only|limited to)\b(?!.*\b(?:read|see|view|access|open|download)\b)/i.test(body)){
+      add('Scope boundary','scope',wording,refs)
+      continue
+    }
+    const delivery=!!date&&(isTask||L.dateSubject.test(body)||L.feature.test(wording)||timingOnly.test(clean(body.slice(0,date.index))))
+    const left=delivery?body.slice(0,date.index):''
+    const right=delivery?body.slice(date.index+date[0].length):''
+    const alternatives=delivery&&(L.date.test(right)||/\b(?:or|either)\b/i.test(right))
+    const withoutDate=delivery?clean(left+' '+(alternatives?'':right)):wording
+    let core=withoutDate.replace(L.requestPrefix,'').trim()
+    let task:Finding|undefined
+    const onlyDate=delivery && (timingOnly.test(core)||(!isTask&&L.dateSubject.test(body)))
+    if(!date&&/\b(?:deadline|delivery date|due date)\b/i.test(body)&&!terms.length){
+      hasDeadline=true
+      add('Timing','date','',refs,'What is the required delivery date?',80)
+      if(!isTask)continue
+    }
+    if(!onlyDate){
+      if((/^feature/.test(heading)||L.feature.test(core))&&!/^deliverable/.test(heading)){
+        if(hasWords(core)){
+          // A feature-specific due date must not become the whole project's deadline.
+          add('Feature','feature',title(core),refs)
+          if(delivery){
+            const uncertain=alternatives||L.uncertainDate(date[0])
+            add('Feature date','date',uncertain?'':body,refs,uncertain?'Which date applies to this feature?':'',80)
+            continue
+          }
+        }
+      } else if(terms.length&&!isTask&&!/^constraint/.test(heading)){
+        // A vague predicate on its own is already an open question. Stripping adjectives would invent a rule.
+        continue
+      } else if(/^constraint/.test(heading)||/^(?:deliver|submit|send|export|provide)(?: it| this)? (?:in|as)\b/i.test(core)||(!isTask&&L.condition.test(wording))){
+        add('Constraint','constraint',wording,refs)
+      } else if(isTask&&hasWords(core)){
+        if(/\b(?:around|about|approximately|roughly)\s+\d/i.test(body)){
+          if(!terms.length)add('Estimated quantity','quantity','',refs,'What quantity should we commit to?',85)
+          continue
+        }
+        // Keep an explicit requested feature separate from the principal deliverable.
+        const extra=/\s+(?:with|including|that includes?)\s+((?:an? )?(?:contact form|search|gallery|newsletter|menu|online store|login|calendar|dashboard|checkout|payment|filter|portfolio|booking|registration|export|reporting|analytics)\b.*)/i.exec(core)
+        if(extra && hasWords(core.slice(0,extra.index)))core=core.slice(0,extra.index)
+        const amount=L.qty.exec(core)
+        let count=amount
+        if(amount&&(L.bounded.test(core.slice(0,amount.index))||/\b(?:approximately|around|roughly|about)\s+\d/i.test(body)||
+          /(?:[-–]\s*|\d\s*(?:to|or)\s*)$/i.test(core.slice(0,amount.index))))count=null
+        if(count)core=core.slice(0,count.index)+core.slice(count.index).replace(/^\S+\s+/,'')
+        if(!hasWords(core))continue
+        // A later count or delivery instruction can refine the same output.
+        const prior=(count||delivery)?tasks.find(t=>workName(t.value)===workName(core)):undefined
+        if(prior && prior.links.length+refs.length<=100){
+          task=prior
+          prior.links.push(...refs.filter(r=>!prior.links.some(e=>e.start===r.start&&e.quote===r.quote)))
+        } else {
+          task=add('Deliverable','deliverable',title(core),[...refs])
+          tasks.push(task)
+        }
+        if(assignedWork)add('Responsibility','owner','You — '+title(core),refs,'',0,task)
+        if(count){
+          const phrase=count[0]
+          const exact=body.indexOf(phrase)
+          const links=exact<0?refs:[snippet(clause,exact,phrase.length)]
+          const item=add('Quantity','quantity',phrase,links,'',0,task)
+          item.comparison={key:'quantity:'+workName(core),choice:countKey(phrase.split(/\s+/)[0]!),
+            label:'Quantity conflict',ask:'How many of these should we deliver?'}
+        }
+        if(extra)add('Feature','feature',title(extra[1]!),refs,'',0,task)
+      } else if(!terms.length){
+        add('Scope to review','scope','',refs,'What should the final deliverable include?',72)
+      }
+    }
+    if(delivery){
+      const target=task ? workName(task.value) : timingOnly.test(core)?'':normalized(core).replace(/^(?:the|a|an) /,'').replace(/\s+(?:is|must be|should be|due|is due)$/,'')
+      const ambiguous=L.uncertainDate(date[0])
+      const multiple=alternatives||ambiguous
+      hasDeadline=true
+      const item=add(multiple?'Timing':'Delivery date','date',multiple?'':date[0],refs,
+        ambiguous?'Could you spell out the delivery date with the month and year?':multiple?'Which delivery date applies to this work?':'',multiple?90:0,task)
+      deadlines.push({item,target})
+    }
   }
-  if(!deliverables) add('Deliverable','deliverable','',[],'What exactly should we deliver?',99)
-  if(!deadline&&!timeQuestion) add('Delivery date','date','',[],'When is the first delivery due?',80)
-  const work=project.rows.filter(r=>r.kind==='deliverable').map(r=>r.value).join(' ')
-  if(/\b(website|web site|landing page|web app)\b/i.test(work)&& !/\b(?:pages? (?:include|are)|\d+ pages?|single[- ]page|one[- ]page|home ?page|about us|landing page)\b/i.test(text))
-    add('Pages','constraint','',[],'Which pages and features are needed for the first release?',90)
-  if(/\b(posters?|flyers?|brochures?|logos?|illustrations?|banners?)\b/i.test(work)&& !/\b(A[0-6]|px|cm|mm|inches|size|dimensions?)\b/i.test(text))
-    add('Dimensions','constraint','',[],'What size and file format do you need?',74)
-  if(!clientInputs&&!/\b(owner|assignee|content by|provided by|provided|supplied by)\b/i.test(text))
-    add('Source material','owner','',[],'Who will provide the content or source material?',40)
+
+  for(const {item,target} of deadlines) {
+    if(!item.task){
+      const matches=tasks.filter(t=>target?workName(t.value)===target:tasks.length===1)
+      if(matches.length===1)item.task=matches[0]!
+      else if(!target&&tasks.length>1){
+        item.flagged=true
+        item.question='Which deliverables does this deadline cover?'
+        item.priority=88
+      } else if(target&&item.value){
+        item.value=item.links.at(-1)!.quote.replace(/[.!?]$/,'')
+      }
+    }
+    const key=item.task?workName(item.task.value):target
+    item.comparison={key:'deadline:'+key,choice:normalized(item.value).replace(/^(?:(?:due|delivery date|deadline|on|by|is) )+/,''),
+      label:'Deadline conflict',ask:'Which delivery date should we use for this work?'}
+  }
+  const reviewed=checkConflicts(items)
+  const liveTasks=reviewed.filter(i=>i.kind==='deliverable')
+  const work=liveTasks.map(t=>t.value).join(' ')
+  const ids=new Map<Finding,string>()
+  // Add parents first so a later sentence can support an earlier due date.
+  for(const f of [...reviewed.filter(i=>!i.task),...reviewed.filter(i=>i.task)]){
+    const {comparison:_,task,...record}=f
+    if(task)record.parent=ids.get(task)??null
+    ids.set(f,project.add(record))
+  }
+  function gap(label:string,kind:Kind,question:string,priority:number,task?:Finding){
+    project.add({label,kind,value:'',links:[],question,priority,parent:task?ids.get(task)??null:null})
+  }
+  if(!liveTasks.length)gap('Deliverable','deliverable','What exactly should we deliver?',99)
+  if(!hasDeadline)gap('Delivery date','date','When is the first delivery due?',80)
+  else if(liveTasks.length>1&&deadlines.some(d=>d.item.task)&&deadlines.every(d=>d.item.task)){
+    for(const t of liveTasks)if(!deadlines.some(d=>d.item.task===t)){
+      gap('Delivery date','date','When is “'+t.value.slice(0,80)+'” due?',80,t)
+    }
+  }
+  if(/\b(website|web site|web app)\b/i.test(work)&& !/\b(?:pages? (?:include|are)|\d+[- ]pages?|single[- ]page|one[- ]page|home ?page|about us|landing page)\b/i.test(text))
+    gap('Pages','constraint','Which pages and features are needed for the first release?',90)
+  if(/\b(posters?|flyers?|brochures?|logos?|illustrations?|banners?)\b/i.test(work)&& !/\b(?:A[0-6]|size|dimensions?)\b|\d\s*(?:px|cm|mm|inches)\b/i.test(text))
+    gap('Dimensions','constraint','What size and file format do you need?',74)
+  if(/\b(?:mobile app|application|app)\b/i.test(work)&&!/\b(?:web|browser|android|ios|iphone|ipad|desktop|cross-platform)\b/i.test(text))
+    gap('Platform','constraint','Which platforms must the first release support?',90)
+  if(/\b(?:videos?|films?|animations?|podcasts?|recordings?)\b/i.test(work)&&!/\b(?:duration|seconds?|minutes?|hours?)\b/i.test(text))
+    gap('Duration','constraint','How long should the finished recording be?',75)
+  if(!clientInputs&&!/\b(?:owner|assignee|content by|provided by|provided|supplied by)\b/i.test(text))
+    gap('Source material','owner','Who will provide the content or source material?',40)
   return project
 }

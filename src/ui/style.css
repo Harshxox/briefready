@@ -97,6 +97,15 @@ mark{background:#ffe386;color:var(--ink);border-radius:3px}
 .device{margin:17px 4px;color:var(--dim)}
 .draftTitle{margin:0 2px 13px}
 .draftTitle h2{font-size:22px}
+.filters{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.filters button{border:1px solid #dfddeb;border-radius:9px;min-height:37px;background:#ffffffbf;padding:7px 13px;color:#59586b;font-size:14px}
+.filters button:hover{border-color:#b3a8e5}
+.filters button[aria-pressed=true]{color:white;border-color:var(--accent);background:var(--accent)}
+.filters span{font-variant-numeric:tabular-nums;font-size:13px}
+.hint,.belongs{font-size:13px;line-height:1.45;margin-top:4px;color:var(--dim)}
+.belongs{color:#5842b2;font-weight:600;margin:0 0 5px;overflow-wrap:anywhere}
+.sourceTools{display:flex;flex-wrap:wrap;gap:7px}
+.editor select{max-width:100%;text-overflow:ellipsis}
 .Confirmed{--state:var(--mint);--wash:#edf9f3}
 .Unclear{--state:#9a5503;--wash:#fff6e5}
 .Missing{--state:#5752ae;--wash:#f4f2ff}
@@ -191,6 +200,7 @@ dialog p{font-size:15px}
   .progress li+li:before{width:25px;margin:0 3px 0 12px}
 }
 @media(max-width:820px){
+  .filters{width:100%;margin:0}
   .nav{height:auto;grid-template-columns:1fr auto;gap:16px;padding:17px 5% 14px}
   .progress{grid-row:2;grid-column:1/-1;justify-self:center}
   .requestActions{align-items:flex-end}
@@ -218,6 +228,9 @@ dialog p{font-size:15px}
   .panel p{margin-top:7px}
 }
 @media(max-width:680px){
+  .filters{display:grid;grid-template-columns:repeat(4,auto);gap:4px}
+  .filters button{padding:6px 3px;gap:4px;font-size:12px}
+  .filters span{font-size:12px}
   main,.workspace{width:calc(100% - 34px)}
   .brand{font-size:21px;gap:7px}
   .brand img{width:29px;height:29px}
@@ -268,6 +281,7 @@ dialog p{font-size:15px}
   .pill{padding:8px 10px}
 }
 @media(max-width:375px){
+  .filters button{flex-direction:column;gap:2px}
   .progress li+li:before{width:6px}
   .progress li{font-size:12px}
   button.help{font-size:12px}

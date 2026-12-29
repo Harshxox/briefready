@@ -1,8 +1,8 @@
 import React,{useState,useRef,useEffect} from 'react'
 import {Icon,Dialog} from './components.jsx'
 import {kinds} from '../index.js'
-import {editForm,saveForm,selectEvidence,titles} from '../workflow.js'
-import {topQuestions} from '../client.js'
+import {editForm,saveForm,selectEvidence,titles,reviewHint,isConflict} from '../workflow.js'
+import {topQuestions,clientView} from '../client.js'
 
 const states=['Confirmed','Unclear','Missing']
 const details={
@@ -18,14 +18,16 @@ function FieldEditor({row,project,close,onSave,onDelete}){
   const sources=project.sources.filter(s=>s.active)
   const source=sources.find(s=>s.id===sourceId)
   const missing=fields.status==='Missing'
+  const tasks=project.rows.filter(r=>r.kind==='deliverable'&&!r.parent&&r.id!==row?.id)
+  const conflict=!!row&&isConflict(row)
   function change(patch){setFields({...fields,...patch});notice('')}
-  function link(){
+  function link(replace=false){
     try{
       const evidence=selectEvidence(source,input.current.selectionStart,input.current.selectionEnd)
-      if(fields.links.some(e=>e.id===source.id && e.start===evidence.start && e.quote===evidence.quote)){
+      if(!replace&&fields.links.some(e=>e.id===source.id && e.start===evidence.start && e.quote===evidence.quote)){
         notice('That exact quote is already linked.');return
       }
-      const patch={links:[...fields.links,evidence]}
+      const patch={links:replace?[evidence]:[...fields.links,evidence]}
       if(!fields.value&&fields.status==='Confirmed') patch.value=evidence.quote
       change(patch)
     }catch{notice('Select the words that support this decision in the source box.')}
@@ -37,7 +39,7 @@ function FieldEditor({row,project,close,onSave,onDelete}){
       onSave()
     } catch(err) {
       notice(({
-        INVALID_EVIDENCE:'Link an exact quote or mark the item as Missing.',
+        INVALID_EVIDENCE:conflict?'Remove the conflicting quotes and link the statement that supports your decision.':'Link an exact quote or mark the item as Missing.',
         UNRESOLVED:'Enter the confirmed wording before saving.',
         INVALID_PARENT:'Change or remove the dependent fields first.',
         INVALID_FIELD:'Check the title, priority and field lengths.',
@@ -49,10 +51,16 @@ function FieldEditor({row,project,close,onSave,onDelete}){
     <form onSubmit={save} className="editor">
       <div className="two">
         <label>Field name<input maxLength="120" required value={fields.label} onChange={e=>change({label:e.target.value})}/></label>
-        <label>Type<select value={fields.kind} onChange={e=>change({kind:e.target.value,
+        <label>Type<select value={fields.kind} onChange={e=>change({kind:e.target.value,parent:e.target.value==='deliverable'?null:fields.parent,
           label:fields.label===titles[fields.kind]?titles[e.target.value]:fields.label})}>
           {kinds.map(k=><option value={k} key={k}>{titles[k]}</option>)}</select></label>
       </div>
+      {tasks.length>0 && fields.kind!=='deliverable'&&<label>Applies to
+        <select value={fields.parent??''} onChange={e=>change({parent:e.target.value||null})}>
+          <option value="">Whole project</option>
+          {tasks.map(t=><option key={t.id} value={t.id}>{t.value||t.label}</option>)}
+        </select>
+      </label>}
       <fieldset><legend>Status</legend><div className="segmented">
         {states.map(s=><button key={s} type="button" className={s} aria-pressed={s===fields.status} onClick={()=>change({status:s})}>{s}</button>)}
       </div></fieldset>
@@ -70,7 +78,10 @@ function FieldEditor({row,project,close,onSave,onDelete}){
         <label>Select the exact words, then choose Link selection. Each confirmed quote must support the wording on its own.
           <textarea readOnly aria-label="Select source text" ref={input} rows="3" value={source.text}/>
         </label>
-        <button type="button" className="secondary" onClick={link}><Icon name="plus" size={16}/>Link selection</button>
+        <div className="sourceTools">
+          <button type="button" className="secondary" onClick={()=>link()}><Icon name="plus" size={16}/>Link selection</button>
+          {fields.links.length>0&&<button type="button" className="secondary" onClick={()=>link(true)}>Replace quotes</button>}
+        </div>
       </div>:<p className="subtle">Missing items have no quote. Saving clears the value and its evidence. To link an answer, choose Confirmed or Unclear above.</p>}
       {fields.status!=='Confirmed'&&<>
         <label>Question for the client<textarea rows="2" maxLength="1000" value={fields.question}
@@ -96,8 +107,9 @@ function Highlight({source,selected}){
   return <>{source.text.slice(0,selected.start)}<mark>{selected.quote}</mark>{source.text.slice(selected.end)}</>
 }
 
-function Item({row,project,edit,refresh,focus,selected}){
+function Item({row,project,edit,refresh,focus,selected,parent}){
   const confirmed=row.status==='Confirmed'
+  const hint=reviewHint(row)
   return <article className={'item '+row.status}>
     <div className="rowHead">
       <div className="itemName"><h3>{row.label}</h3>
@@ -105,7 +117,9 @@ function Item({row,project,edit,refresh,focus,selected}){
       </div>
       <button className="icon" onClick={edit} aria-label={'Edit '+row.label}><Icon name="edit" size={17}/></button>
     </div>
+    {parent&&<div className="belongs">For {parent.value||parent.label}</div>}
     {confirmed?<div className="value">{row.value}</div>:<div className="value">{row.question||'To be confirmed'}</div>}
+    {row.reviewed&&!row.ready?<p className="hint">Waiting for approval of the deliverable.</p>:hint&&<p className="hint">{hint}</p>}
     <div className="itemTools">
       {!!row.evidence.length && <div className="quotes">
         {row.evidence.map(e=><button className="quote" key={e.id+':'+e.start+':'+e.end}
@@ -129,15 +143,17 @@ export function Review({project,manual,back,newProject,next,setShared}){
   const [selected,select]=useState(null)
   const [reply,setReply]=useState('')
   const [notice,notify]=useState('')
+  const [filter,setFilter]=useState('All')
   const aside=useRef(null)
   const rows=project.rows
   const sources=project.sources.filter(s=>s.active)
   const pending=rows.filter(r=>r.status==='Confirmed'&&!r.reviewed)
-  const checklist=rows.filter(r=>r.kind==='deliverable'&&r.ready)
+  const checklist=clientView(rows).checklist
+  const byId=new Map(rows.map(r=>[r.id,r]))
   const questions=topQuestions(rows)
   const close=()=>open(null)
   const refresh=()=>setRevision(v=>v+1)
-  function changed(){select(null);refresh();close()}
+  function changed(){setFilter('All');select(null);refresh();close()}
   useEffect(()=>{
     if(!selected) return
     const mark=aside.current.querySelector('mark')
@@ -178,7 +194,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
         </section>
         <section className="paper panel summary">
           <h2><Icon name="list"/>Deliverables checklist</h2>
-          {checklist.length?<ul>{checklist.map(r=><li key={r.id}><Icon name="check" size={16}/>{r.value}</li>)}</ul>:
+          {checklist.length?<ul>{checklist.map((value,i)=><li key={i}><Icon name="check" size={16}/>{value}</li>)}</ul>:
             <p>Approve a confirmed deliverable to include it here.</p>}
           <hr/>
           <h2><Icon name="chat"/>Client questions</h2>
@@ -193,8 +209,14 @@ export function Review({project,manual,back,newProject,next,setShared}){
       <div className="groups">
         <div className="rowHead draftTitle"><h2>Draft decisions</h2>
           <button className="textBtn accent" onClick={()=>edit(undefined)}><Icon name="plus" size={16}/>Add decision</button></div>
+        {!!rows.length&&<div className="filters" role="group" aria-label="Filter decisions">
+          {['All',...states].map(status=><button key={status} type="button" aria-pressed={filter===status}
+            aria-label={'Show '+status.toLowerCase()+' decisions'} onClick={()=>{setFilter(status);select(null)}}>
+            {status} <span>{status==='All'?rows.length:rows.filter(r=>r.status===status).length}</span>
+          </button>)}
+        </div>}
         {!rows.length&&<div className="paper panel">Add your first decision and link a phrase from the original.</div>}
-        {states.map(s=>{
+        {states.filter(s=>filter==='All'||s===filter).map(s=>{
           const group=rows.filter(r=>r.status===s)
           return <section className={'paper group '+s} key={s}>
             <div className="groupHead">
@@ -203,7 +225,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
               </div>
               <p>{group.length?details[s]:'No items in this section.'}</p>
             </div>
-            {group.map(row=><Item key={row.id} {...{row,project,refresh,selected}} edit={()=>edit(row)}
+            {group.map(row=><Item key={row.id} {...{row,project,refresh,selected}} parent={byId.get(row.parent)} edit={()=>edit(row)}
               focus={(link,status)=>select({...link,status})}/>)}
           </section>
         })}
@@ -213,6 +235,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
     {dialog?.type==='batch'&&<Dialog title="Review confirmed items" close={close}>
       <p>Check each statement against the quoted words. If one is wrong, go back to edit or approve items individually.</p>
       <div className="batch">{pending.map(r=><div key={r.id}>
+        {r.parent&&<div className="belongs">For {byId.get(r.parent)?.value}</div>}
         <strong>{r.label}</strong><p>{r.value}</p>{r.evidence.map((e,i)=><blockquote key={i}>“{e.quote}”</blockquote>)}
       </div>)}</div>
       <div className="actions"><button className="secondary" onClick={close}>Go back</button>
@@ -221,6 +244,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
     {dialog?.type==='edit'&&<FieldEditor row={dialog.row} project={project} close={close} onSave={changed}
       onDelete={()=>open({type:'remove',row:dialog.row})}/>}
     {dialog?.type==='remove'&&<Dialog title="Remove this decision?" close={close}>
+      {rows.some(r=>r.parent===dialog.row.id)&&<p className="notice">Also removes {rows.filter(r=>r.parent===dialog.row.id).map(r=>r.label).join(', ')}.</p>}
       <p>“{dialog.row.label}” and any fields that depend on it will leave the draft and checklist.</p>
       <div className="actions"><button className="secondary" onClick={close}>Cancel</button>
         <button className="primary" onClick={()=>{project.cancel(dialog.row.id);changed()}}>Remove decision</button></div>

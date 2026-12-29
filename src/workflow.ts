@@ -44,6 +44,29 @@ export interface EditorForm {
   parent:string|null
 }
 
+export function isConflict(row:Row) {
+  return row.status==='Unclear'&&row.evidence.length>1&&
+    /conflict$|^Access rules$/i.test(row.label)
+}
+
+export function reviewHint(row:Row) {
+  if(row.status==='Missing')return 'To be confirmed · No supporting quote yet.'
+  if(isConflict(row))return 'These statements disagree. Compare both sources before deciding.'
+  if(row.status==='Unclear'){
+    if(row.label==='Reference to review')return 'An example or assumption needs explicit client agreement.'
+    if(row.label==='Conditional request')return 'This depends on a condition or a client decision.'
+    if(row.label==='Source to review')return 'This text contains a link, sensitive wording or an instruction. Review it manually.'
+    if(row.label==='Timing')return 'The timing needs a precise date or a link to the right task.'
+    if(row.label.startsWith('Meaning of'))return 'This wording needs a concrete definition.'
+    return 'The wording does not support a firm commitment yet.'
+  }
+  if(row.kind==='owner'&&/\b(?:by|before|on|within|until)\b/i.test(row.value))
+    return 'This date belongs to the stated responsibility.'
+  if(row.kind==='exclusion')return 'Kept out of the deliverables checklist.'
+  if(row.kind==='acceptance')return 'Check that the client can verify this condition.'
+  return ''
+}
+
 export function editForm(project:BriefProject, row?:Row):EditorForm {
   return {
     label:row?.label ?? 'Deliverable',kind:row?.kind ?? 'deliverable',
@@ -67,6 +90,12 @@ export function saveForm(project:BriefProject, form:EditorForm, original?:Row) {
   if (original) {
     id=original.id
     requireThat(project.rows.find(row=>row.id===id)?.revision===original.revision,'STALE_REVIEW')
+    if(status==='Confirmed'&&isConflict(original)){
+      if(changes.label===original.label)changes.label=titles[kind]
+      const retained=links.filter(link=>original.evidence.some(e=>
+        e.id===link.id&&e.start===link.start&&e.quote===link.quote))
+      requireThat(retained.length<2,'INVALID_EVIDENCE')
+    }
     // Editing a private note invalidates the outgoing preview, but preserves reviewed scope.
     const previous=editForm(project,original)
     if (JSON.stringify({...previous,note})!==JSON.stringify(form)) project.edit(id,changes)
