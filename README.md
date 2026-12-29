@@ -2,14 +2,31 @@
 
 Upright · CodePulse 48
 
-BriefReady turns one client request into a draft brief, a checklist of agreed work and up to three clarification questions. The first milestone is a working TypeScript review model and a local API boundary. The next milestone is the React editor.
+BriefReady turns one client request into an editable project brief, a checklist of agreed work and up to three clarification questions. The React editor and TypeScript review model run in your browser.
+
+## Try the editor
+
+Use Node 22 or later. From the repository root run the following commands. Skip the installation if the dependencies are already installed.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd` also works in PowerShell. No sign-in, API key or Python server is needed for the editor.
+
+1. Paste a message or select **Weekly report**, then **Create brief**.
+2. Select a quote to highlight its source. Use the pencil to correct a field, edit a question or select exact evidence. Check each item before approving it. **Review all** shows all pending confirmations together.
+3. Select **Preview & copy**. Check the actual outgoing text and choose **Approve preview**. Copy any of the three sections. If clipboard access is blocked, select the text and copy manually.
+
+Refreshing or closing the tab clears the session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
 
 ## What works today
 
 - Keep original text, exact source positions and IDs alongside draft decisions.
 - Review extracted fields separately from their classification. Require a second approval for the current client preview.
 - Link replies to decisions, withdraw a reply and preserve independently supported items. Cancel a task with its direct dependents.
-- Keep assumptions out of client copy. Apply session privacy rules locally, with no model calls, persistence or clipboard writes.
+- Keep private assumptions out of client copy. The build makes no model calls and stores no drafts on disk. Paste and Copy are explicit user actions.
 - Verify the API boundary with FastAPI and a strict Pydantic contract. The only endpoint is `GET /health`.
 
 ## Run the checks
@@ -17,12 +34,14 @@ BriefReady turns one client request into a draft brief, a checklist of agreed wo
 The tested environment uses Node 22.17.1, npm 11.6.2 and Python 3.10. No credentials are required. Run from the repository root in a Python environment of your choice. On Windows use `npm.cmd` if PowerShell blocks `npm`.
 
 ```sh
-npm ci --ignore-scripts
+npm ci
 python -m pip install -r backend/requirements.txt
 npm run check
 ```
 
-The check command compiles the strict TypeScript project and runs Node and Python tests. For just the browser-side model, run `npm test`. For the standalone API check, run `npm run test:api`.
+The check command compiles the strict TypeScript project, bundles the React views and runs Node and Python tests. For the frontend build and Node tests, run `npm test`. For the standalone API check, run `npm run test:api`.
+
+`npm run build` generates a static site in `dist/site/`. Only that folder is needed for static hosting over HTTPS. `npm run preview` serves the current build locally. Rebuild after editing the source.
 
 Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser diagnostics. The local fixture closes after three minutes. It contains only fictional test data. For the health endpoint run `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`.
 
@@ -30,7 +49,9 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 
 | Location | Responsibility |
 | --- | --- |
-| src/index.ts | Entry point for the future React editor |
+| src/ui/ | Request, review, evidence editor and client preview screens |
+| src/workflow.ts | Editor changes, source selection and copy fallback |
+| scripts/ | Static build and local preview server |
 | src/draft.ts | Preliminary local suggestions and sample requests |
 | src/model.ts | Typed decisions, error codes, evidence span checks |
 | src/review.ts | One in-memory session, approvals, dependencies and preview invalidation |
@@ -38,8 +59,8 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | backend/ | Health endpoint and proposed extraction response validation |
 | tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
 
 ## Contributions
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. Keep generated code and significant tools disclosed. The baseline and Phase 1 were prepared with OpenAI Codex. Role allocations describe intended work, not authorship.
+Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, backend contract, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.

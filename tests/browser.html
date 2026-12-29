@@ -3,15 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BriefReady | Phase 1 diagnostics</title>
+  <title>BriefReady | Browser diagnostics</title>
 </head>
 <body>
   <main>
-    <h1>BriefReady phase 1 diagnostics</h1>
+    <h1>BriefReady browser diagnostics</h1>
     <p>Local test with fictional data. No clipboard writes.</p>
     <output id="result" aria-live="polite">Checking…</output>
     <ol id="checks"></ol>
+    <h2>Phase 2 editor</h2>
+    <output id="ui-result" aria-live="polite">Checking.</output>
+    <ol id="ui-checks"></ol>
   </main>
   <script type="module" src="/browser.mjs"></script>
+  <script type="module" src="/browser-ui.mjs"></script>
 </body>
 </html>

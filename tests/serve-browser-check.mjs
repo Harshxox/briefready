@@ -1,10 +1,14 @@
 // Local test fixture only. Never serve the project tree or accept project text.
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
+import {extname} from 'node:path'
 
 const files = new Map([
   ['/',new URL('browser.html',import.meta.url)],
   ['/browser.mjs',new URL('browser.mjs',import.meta.url)],
+  ['/browser-ui.mjs',new URL('browser-ui.mjs',import.meta.url)],
+  ...['index.html','app.js','style.css','mark.svg','illustration.svg','dm-sans.woff2','lora.woff2'].map(name =>
+    ['/editor/'+name,new URL('../dist/site/'+name,import.meta.url)]),
   ...['index','draft','model','review','privacy','client'].map(name =>
     ['/dist/'+name+'.js',new URL('../dist/'+name+'.js',import.meta.url)])
 ])
@@ -14,11 +18,13 @@ const server=createServer(async(req,res)=>{
   try {
     const body=await readFile(file)
     res.writeHead(200,{
-      'Content-Type':req.url==='/'?'text/html; charset=utf-8':'text/javascript; charset=utf-8',
+      'Content-Type':({'.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2',
+        '.css':'text/css'})[extname(file.pathname)]??'text/javascript; charset=utf-8',
       'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+      'Permissions-Policy':'clipboard-read=(), clipboard-write=()',
+      'Content-Security-Policy':"default-src 'self'; connect-src 'none'; base-uri 'none'; frame-ancestors 'self'"
     }).end(body)
   } catch {res.writeHead(500).end('Run npm run build first.')}
 })
-server.listen(4178,'127.0.0.1',()=>console.log('Phase 1 diagnostics at http://127.0.0.1:4178/'))
+server.listen(4178,'127.0.0.1',()=>console.log('Browser checks at http://127.0.0.1:4178/'))
 setTimeout(()=>server.close(),180000).unref()

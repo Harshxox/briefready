@@ -12,7 +12,7 @@ const vague = /\b(modern|simple|simpler|short|clean|quickly|quick|soon|asap|fast
 const hedge = /\b(unless|if|possibly|pending|subject to|optional(?:ly)?|maybe|probably|perhaps|could|might|ideally|consider|would be nice|may want|later|depending|eventually|tbd|not sure)\b/i
 const negative = /\b(no|exclude|avoid|without|cannot|never|must not|does not|do not|don['’]t|should not|won['’]t|not allowed|not needed|not required)\b/i
 const date = /\b(?:by|before|on|due|deadline|within|until|after)\s+(?:(?:the|next|end of|this)\s+)*(?:\d[\w/-]*|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|week|month)\b|\b(?:deadline|due date)\s*(?:is|:)|\b(?:today|tomorrow)\b/i
-const handoff = /\b(?:we|i|client|our team|customer)\b.{0,30}\b(supply|provide|send|give|share|write|deliver|upload|prepare)\b/i
+const handoff = /\b(?:we|i|client|(?:our|my) team|customer)(?:['’]ll| will| shall| can| must| agree to| plan to)?\s+(?:also\s+)?(?:supply|provide|send|give|share|write|deliver|upload|prepare)\b/i
 const action = /^(?:(?:please|kindly|can you|could you|we (?:need|want|require)(?: you to)?|i (?:need|want|require)|we['’]d like|i['’]d like|looking for|we are looking for)\s+)?(?:build|design|develop|prepare|write|produce|make|create|draw|edit|implement|deliver|organise|organize|translate|redesign|set up|plan|draft|print|film|record|send|supply|provide|launch|publish|add|include|integrate|generate)\b/i
 const request = /^(?:we (?:need|want|require)|i (?:need|want|require)|we['’]d like|i['’]d like|looking for|we are looking for|need|want|please provide|a[n]? |the deliverable|project\b)/i
 const allowed = /\b(?:must|shall|requires?|includes?|allow|only|should|can|will|needs? to|limited to|budget|at most|exactly)\b/i
@@ -40,7 +40,7 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     if (!raw) continue
     const start = match.index + match[0].indexOf(raw)
     // Separate exclusions from an otherwise explicit request, preserving raw spans.
-    const parts=raw.split(/(?:,\s*|\s+(?:but |and )?)(?=(?:without|no |don't |do not |exclude |avoid )\b)/i)
+    const parts=raw.split(/(?:,\s*|\s+(?:but |and )?)(?=(?:without|no (?!later than)|don['’]t |do not |exclude |avoid )\b)/i)
     let offset=0
     for (const p of parts) {
       const i=raw.indexOf(p,offset)
@@ -64,7 +64,7 @@ export function draft(text: string, settings?: Privacy): BriefProject {
       add('Conditional request','constraint','',[link],'Is this part of the agreed scope, and what must happen first?',85)
       continue
     }
-    if (negative.test(body.replace(/\bno later than\b/gi,''))) {
+    if (negative.test(body.replace(/\bno later than\b/gi,'')) || /\b(?:not|isn['’]t|can['’]t)\b/i.test(body)) {
       add('Exclusion','exclusion',body,[link])
       continue
     }
@@ -77,7 +77,8 @@ export function draft(text: string, settings?: Privacy): BriefProject {
       if(timing) timeQuestion=true
       add(timing?'Timing':'Meaning of “'+term+'”','constraint','',[evidence(m[0],link.start+m.index)],ask(term),timing?80:45)
     }
-    const clean=body.replace(vague,'').replace(/\s+/g,' ').replace(/\s+([,.])/g,'$1').trim()
+    const clean=body.replace(vague,'').replace(/\s+/g,' ').replace(/\s+([,.])/g,'$1').trim().replace(/,+$/,'')
+      .replace(/\ba (?=app\b|application\b|email\b|online\b|e-commerce\b)/gi,a=>a==='A '?'An ':'an ')
     if (!clean || /^(?:(?:we|i) (?:need|want) (?:it|this|something)|make it|keep it|it should be|keep the \w+|as|please|a|an|the)$/i.test(clean)) continue
     if (handoff.test(body)) {
       clientInputs=true
@@ -99,9 +100,10 @@ export function draft(text: string, settings?: Privacy): BriefProject {
   }
   if(!deliverables) add('Deliverable','deliverable','',[],'What exactly should we deliver?',99)
   if(!deadline&&!timeQuestion) add('Delivery date','date','',[],'When is the first delivery due?',80)
-  if(/\b(website|web site|landing page|web app)\b/i.test(text)&& !/\b(?:pages? (?:include|are)|\d+ pages?|single[- ]page|one[- ]page|home ?page|about us|landing page)\b/i.test(text))
+  const work=project.rows.filter(r=>r.kind==='deliverable').map(r=>r.value).join(' ')
+  if(/\b(website|web site|landing page|web app)\b/i.test(work)&& !/\b(?:pages? (?:include|are)|\d+ pages?|single[- ]page|one[- ]page|home ?page|about us|landing page)\b/i.test(text))
     add('Pages','constraint','',[],'Which pages and features are needed for the first release?',90)
-  if(/\b(posters?|flyers?|brochure|logo|illustration)\b/i.test(text)&& !/\b(A[0-6]|px|cm|mm|inches|size|dimensions?)\b/i.test(text))
+  if(/\b(posters?|flyers?|brochures?|logos?|illustrations?|banners?)\b/i.test(work)&& !/\b(A[0-6]|px|cm|mm|inches|size|dimensions?)\b/i.test(text))
     add('Dimensions','constraint','',[],'What size and file format do you need?',74)
   if(!clientInputs&&!/\b(owner|assignee|content by|provided by|provided|supplied by)\b/i.test(text))
     add('Source material','owner','',[],'Who will provide the content or source material?',40)

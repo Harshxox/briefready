@@ -36,7 +36,7 @@ export interface Row extends Omit<Decision, 'links' | 'cancelled'> {
   ready: boolean
 }
 export interface ClientCopy {
-  brief: { label: string, value: string }[]
+  brief: { label: string, value: string, section: 'Agreed work' | 'Exclusions' | 'Pending decisions' }[]
   checklist: string[]
   questions: string[]
 }

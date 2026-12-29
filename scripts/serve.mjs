@@ -1,0 +1,22 @@
+import {createServer} from 'node:http'
+import {readFile, readdir} from 'node:fs/promises'
+import {extname} from 'node:path'
+
+const base = new URL('../dist/site/',import.meta.url)
+const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
+  '.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.txt':'text/plain'}
+const paths = new Map((await readdir(base)).map(name=>['/'+name,new URL(name,base)]))
+paths.set('/',paths.get('/index.html'))
+const port=Number(process.env.PORT || 5173)
+const server=createServer(async (req,res)=>{
+  const target=paths.get(req.url?.split('?')[0])
+  if (!target || !['GET','HEAD'].includes(req.method)) return res.writeHead(404).end()
+  try {
+    const content=await readFile(target)
+    res.writeHead(200,{'Content-Type':types[extname(target.pathname)] || 'application/octet-stream',
+      'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+      'Content-Security-Policy':"default-src 'self'; connect-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"})
+    res.end(req.method==='HEAD' ? undefined : content)
+  } catch { res.writeHead(404).end() }
+})
+server.listen(port,'127.0.0.1',()=>console.log('BriefReady at http://127.0.0.1:'+port+'/'))

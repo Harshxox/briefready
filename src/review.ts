@@ -108,6 +108,13 @@ export class BriefProject {
     this.#changed()
   }
 
+  unapprove(id:string, displayedRevision:number) {
+    const f=this.#field(id)
+    requireThat(displayedRevision===f.revision,'STALE_REVIEW')
+    this.#approved.delete(id)
+    this.#changed()
+  }
+
   #row(field: Decision): Row {
     const {links,cancelled:_,...details}=field
     const evidence=links.map(link => matchEvidence(this.#sources.get(link.id),link))

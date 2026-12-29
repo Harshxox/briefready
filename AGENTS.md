@@ -18,6 +18,5 @@ This is the CodePulse Round 2 project. Use docs/round-2.md as the build brief wh
 
 ## Publishing updates
 
-- After each completed update, run `npm run check` and any relevant browser checks. Fix failures and rerun the checks before publishing.
-- Review the diff for secrets, client data and unrelated files. Commit only the tested project changes and push to `origin/main` at https://github.com/Harshxox/briefready.git. Preserve teammates' commits. If the remote has changed, integrate their work and retest. Never force-push.
-- Verify the published commit and its file tree on GitHub. Report the test results and commit link. If a push is blocked, keep the local work and report what remains unpublished.
+- After each completed update, run `npm run check` and relevant browser checks. Fix failures and rerun the checks.
+- Review the diff for secrets, client data and unrelated files. Leave commits and pushes to Harshdeep. Report test results, manual steps and a suggested commit message. Never publish changes without a new explicit request.
