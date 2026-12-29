@@ -12,6 +12,6 @@ This is the CodePulse Round 2 project. Use docs/round-2.md as the build brief wh
 
 ## Development
 
-- Run node tests/review.test.mjs after changing rules. Once the app is set up, run npm run build after UI or dependency changes. Check keyboard, narrow screens, clipboard denial, model failure and new requests before claiming readiness.
+- Run npm run check to compile TypeScript and test the browser-side model and FastAPI contract. Use npm run test:browser for the local diagnostic. After the UI is added, verify keyboard access, narrow screens, clipboard denial, model failure and unfamiliar requests before claiming readiness.
 - Document what actually runs and how it was tested. Keep a truthful contribution log and disclose significant AI assistance. Do not claim results from planned evaluations.
-- Reserve adaptive follow-ups, cross-reply conflict resolution and verified restore for Round 3. Prioritise core quality over extra features.
+- Use docs/round-3.md as the final commitments. Reserve adaptive discovery, conflict resolution with scope impact, and evidence-aware version restoration for Round 3. Explain proposed departures from the submitted plan to Harshdeep before making them. Keep the human review step separate from draft classification and copy approval.

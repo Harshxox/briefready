@@ -1,0 +1,217 @@
+import {classify,kinds,matchEvidence,requireThat,textAllowed} from './model.js'
+import type {ClientCopy,Decision,Evidence,Row,Source,Suggestion} from './model.js'
+import {clientView,formatCopy} from './client.js'
+import {defaults,policy,sensitive} from './privacy.js'
+import type {Privacy} from './privacy.js'
+
+const uid = () => crypto.randomUUID()
+const editable = ['kind','label','value','links','question','priority','flagged','parent']
+const key = (link: Evidence) => JSON.stringify([link.id,link.start,link.quote])
+
+// Allowlist the shape on every entry, including JavaScript callers and future model data.
+function checkPatch(input: Partial<Suggestion>) {
+  requireThat(input && typeof input === 'object' && !Array.isArray(input)
+    && Object.keys(input).every(k => editable.includes(k)), 'INVALID_FIELD')
+}
+function source(id: string, kind: Source['kind'], text: string): Source {
+  requireThat(textAllowed(text), kind === 'request' ? 'INVALID_REQUEST' : 'INVALID_SOURCE')
+  return Object.freeze({id,kind,text,active:true})
+}
+
+// A project owns its approvals. No approval, evidence or preview state is shared across tabs.
+export class BriefProject {
+  readonly #sources = new Map<string,Source>()
+  readonly #fields = new Map<string,Decision>()
+  readonly #approved = new Map<string,Set<string>>()
+  readonly #assumptions = new Map<string,string>()
+  #privacy = policy(defaults)
+  #closed = false
+  #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean} | null = null
+
+  constructor(original: string, settings: Privacy = defaults) {
+    this.#sources.set('request', source('request','request',original))
+    this.#privacy = policy(settings)
+  }
+
+  #open() { requireThat(!this.#closed,'CLOSED') }
+  #changed() { this.#preview = null }
+
+  #field(id: string): Decision {
+    this.#open()
+    const field = this.#fields.get(id)
+    requireThat(field && !field.cancelled, 'INVALID_FIELD')
+    return field
+  }
+
+  #validate(input: Suggestion, id: string, revision: number): Decision {
+    const {label,kind,value,links,question='',priority=0,flagged=false,parent=null}=input
+    requireThat(kinds.includes(kind) && textAllowed(label,120)
+      && typeof value === 'string' && value.length <= 6000
+      && typeof question === 'string' && question.length <= 1000
+      && typeof flagged === 'boolean' && Number.isInteger(priority) && priority>=0 && priority<=100
+      && Array.isArray(links) && links.length <= 100,'INVALID_FIELD')
+    if (parent !== null) {
+      const task=this.#fields.get(parent)
+      requireThat(task && task.kind==='deliverable' && !task.parent && !task.cancelled
+        && parent !== id, 'INVALID_PARENT')
+    }
+    if (kind !== 'deliverable' || parent !== null) {
+      requireThat(![...this.#fields.values()].some(f => f.parent===id && !f.cancelled),'INVALID_PARENT')
+    }
+    const seen=new Set<string>()
+    const refs = links.map(link => {
+      requireThat(link && typeof link === 'object' && Object.keys(link).every(k =>
+        ['id','quote','start','end'].includes(k)), 'INVALID_EVIDENCE')
+      const span=matchEvidence(this.#sources.get(link.id),link)
+      requireThat(!seen.has(key(span)) && (!('end' in link) || link.end===span.end),'INVALID_EVIDENCE')
+      seen.add(key(span))
+      return {id:span.id,quote:span.quote,start:span.start}
+    })
+    return {id,kind,label,value,links:refs,question,priority,flagged,parent,revision,cancelled:false}
+  }
+
+  add(input: Suggestion) {
+    this.#open()
+    checkPatch(input)
+    const id=uid()
+    this.#fields.set(id,this.#validate(input,id,1))
+    this.#changed()
+    return id
+  }
+
+  edit(id: string, patch: Partial<Suggestion>) {
+    const current=this.#field(id)
+    checkPatch(patch)
+    const next=this.#validate({...current,...patch},id,current.revision+1)
+    this.#fields.set(id,next)
+    this.#approved.delete(id)
+    // An owner or deadline approved for the old task cannot silently follow a renamed task.
+    if (current.kind==='deliverable' &&
+        (current.value!==next.value || current.label!==next.label || current.kind!==next.kind)) {
+      for (const child of this.#fields.values()) {
+        if (child.parent===id) {
+          child.revision++
+          this.#approved.delete(child.id)
+        }
+      }
+    }
+    this.#changed()
+  }
+
+  // Only call from an explicit reviewer action on the displayed version of this field.
+  approve(id: string, displayedRevision: number) {
+    const f=this.#field(id)
+    requireThat(displayedRevision===f.revision,'STALE_REVIEW')
+    const row=this.#row(f)
+    requireThat(row.status==='Confirmed','UNRESOLVED')
+    this.#approved.set(id,new Set(f.links.map(key)))
+    this.#changed()
+  }
+
+  #row(field: Decision): Row {
+    const {links,cancelled:_,...details}=field
+    const evidence=links.map(link => matchEvidence(this.#sources.get(link.id),link))
+    const status=classify(field.value,field.flagged,evidence)
+    const reviewed=status==='Confirmed' && evidence.some(link=>this.#approved.get(field.id)?.has(key(link)))
+    const ready=reviewed && (!field.parent || this.#row(this.#field(field.parent)).ready)
+    return {...details,evidence,status,reviewed,ready}
+  }
+
+  get rows() {
+    this.#open()
+    return [...this.#fields.values()].filter(f=>!f.cancelled).map(f=>this.#row(f))
+  }
+
+  get sources() { this.#open(); return [...this.#sources.values()] }
+
+  addReply(text: string) {
+    this.#open()
+    const id=uid()
+    this.#sources.set(id,source(id,'reply',text))
+    this.#changed()
+    return id
+  }
+
+  withdrawReply(id: string) {
+    this.#open()
+    const current=this.#sources.get(id)
+    requireThat(current?.kind==='reply' && current.active,'INVALID_SOURCE')
+    this.#sources.set(id,Object.freeze({...current,active:false}))
+    for (const f of this.#fields.values()) {
+      if(!f.links.some(link=>link.id===id)) continue
+      for (const link of f.links) if(link.id===id) this.#approved.get(f.id)?.delete(key(link))
+      f.links=f.links.filter(link=>link.id!==id)
+      f.revision++
+      if(!f.links.length) {
+        // Keep the historical reply in the private source list, never as an active claim.
+        f.value=''
+        this.#approved.delete(f.id)
+      }
+    }
+    this.#changed()
+  }
+
+  cancel(id: string) {
+    const target=this.#field(id)
+    for(const f of this.#fields.values()) {
+      if (f===target || f.parent===id) {
+        f.cancelled=true
+        this.#approved.delete(f.id)
+        this.#assumptions.delete(f.id)
+      }
+    }
+    this.#changed()
+  }
+
+  setAssumption(id:string, text:string) {
+    this.#field(id)
+    requireThat(typeof text==='string' && text.length<=6000,'INVALID_FIELD')
+    if (text.trim()) this.#assumptions.set(id,text)
+    else this.#assumptions.delete(id)
+    this.#changed()
+  }
+
+  assumption(id:string) { this.#field(id); return this.#assumptions.get(id) ?? '' }
+
+  get privacy() { this.#open(); return {...this.#privacy} }
+
+  setPrivacy(settings: Privacy) {
+    this.#open()
+    this.#privacy=policy(settings)
+    this.#changed()
+  }
+
+  preparePreview() {
+    const client=clientView(this.rows)
+    this.#preview={id:uid(),approved:false,client,sensitive:sensitive(JSON.stringify(client))}
+    return structuredClone(this.#preview)
+  }
+
+  #current(id:string) {
+    this.#open()
+    requireThat(this.#preview && this.#preview.id===id,'STALE_PREVIEW')
+    return this.#preview
+  }
+
+  approvePreview(id:string, checkedSensitiveText=false) {
+    const preview=this.#current(id)
+    requireThat(!preview.sensitive || checkedSensitiveText===true,'APPROVAL_REQUIRED')
+    preview.approved=true
+  }
+
+  copyText(id:string, section:keyof ClientCopy): string {
+    const snapshot=this.#current(id)
+    requireThat(snapshot.approved,'APPROVAL_REQUIRED')
+    requireThat(['brief','checklist','questions'].includes(section),'INVALID_FIELD')
+    return formatCopy(snapshot.client)[section]
+  }
+
+  close() {
+    this.#sources.clear()
+    this.#fields.clear()
+    this.#approved.clear()
+    this.#assumptions.clear()
+    this.#changed()
+    this.#closed=true
+  }
+}

@@ -3,17 +3,21 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "dev": "node node_modules/vite/bin/vite.js --host 127.0.0.1",
-    "build": "node node_modules/vite/bin/vite.js build",
-    "preview": "node node_modules/vite/bin/vite.js preview --host 127.0.0.1",
-    "test": "node tests/review.test.mjs && node tests/draft.test.mjs"
+    "dev": "node node_modules/typescript/bin/tsc --watch",
+    "build": "node node_modules/typescript/bin/tsc -p tsconfig.json",
+    "test": "npm run build && node --experimental-test-isolation=none --test tests/*.test.mjs",
+    "test:api": "python -m unittest discover -s backend/tests -v",
+    "test:browser": "npm run build && node tests/serve-browser-check.mjs",
+    "check": "npm test && npm run test:api"
   },
   "dependencies": {
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "typescript": "6.0.3",
     "vite": "5.4.21",
     "playwright-core": "1.63.0"
   }

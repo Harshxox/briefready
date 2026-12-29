@@ -1,4 +1,6 @@
-import {review, preview} from './review.mjs'
+import {BriefProject} from './review.js'
+import type {Evidence,Kind} from './model.js'
+import type {Privacy} from './privacy.js'
 
 export const samples = {
   'Weekly report': 'We need a short weekly report. We’ll supply the data by 10 May 2027. No charts. Only managers may read it. All staff must be able to read it.',
@@ -16,7 +18,7 @@ const request = /^(?:we (?:need|want|require)|i (?:need|want|require)|we['’]d 
 const allowed = /\b(?:must|shall|requires?|includes?|allow|only|should|can|will|needs? to|limited to|budget|at most|exactly)\b/i
 const injection = /\b(?:ignore|disregard|override)\b.{0,60}\b(instructions?|prompts?|previous|system|rules?)\b|<[^>]+>|https?:\/\/|api[_ -]?key|password\b/i
 
-function ask(term) {
+function ask(term: string) {
   if (/asap|quick|soon|urgent/i.test(term)) return 'What is the required delivery date?'
   if (/short/i.test(term)) return 'How long should the finished work be?'
   if (/modern|clean|simple|minimal|premium|beautiful|elegant|sleek/.test(term)) return 'What would “'+term+'” look like? Can you share an example and specify what to keep or avoid?'
@@ -24,19 +26,14 @@ function ask(term) {
 }
 
 // All offsets use UTF-16, like text selection in a browser. Never normalise the original.
-export function draft(text) {
-  if (!text.trim() || text.length > 6000) throw Error('Use 1–6,000 characters.')
-  const sources = [{id:'request', kind:'request', active:true, text}]
-  const fields = []
-  const evidence = (quote, start) => ({quote, start, id:'request'})
-  function add(label, kind, value, links, question='', priority=0) {
-    const id = 'f'+fields.length
-    const flagged = Boolean(question && links.length)
-    fields.push({id,label,kind,value,flagged,question,priority,
-      links:links.map(link => flagged ? link : {...link,approvedValue:value})})
+export function draft(text: string, settings?: Privacy): BriefProject {
+  const project = new BriefProject(text,settings)
+  const evidence = (quote: string, start: number): Evidence => ({quote,start,id:'request'})
+  function add(label: string, kind: Kind, value: string, links: Evidence[], question='', priority=0) {
+    project.add({label, kind, value, links, flagged: Boolean(question && links.length), question, priority})
   }
   let deliverables=0, deadline=false, timeQuestion=false, clientInputs=false
-  const clauses = []
+  const clauses: Evidence[] = []
   const pattern = /[^\n;.!?]+(?:[.](?=[^\s])[^.!?;\n]*)*[.!?]?/gu
   for (const match of text.matchAll(pattern)) {
     const raw = match[0].trim().replace(/^(?:[-*•]\s+|\d+\)\s+)/,'')
@@ -108,16 +105,5 @@ export function draft(text) {
     add('Dimensions','constraint','',[],'What size and file format do you need?',74)
   if(!clientInputs&&!/\b(owner|assignee|content by|provided by|provided|supplied by)\b/i.test(text))
     add('Source material','owner','',[],'Who will provide the content or source material?',40)
-  return {sources,fields}
-}
-
-export function output(rows) {
-  const p=preview(rows)
-  const text=p.brief.map(item=>item.label+': '+item.value).join('\n')
-  return {Brief:text||'No active decisions.',Checklist:p.checklist.map(s=>'[ ] '+s).join('\n'),
-    Questions:p.questions.map((s,i)=>(i+1)+'. '+s).join('\n')}
-}
-
-export function sensitive(text) {
-  return /[\w.+-]+@[\w.-]+\.\w+|(?:\+?\d[() -]?){9,}|https?:\/\/|(?:api[_ -]?key|bearer|password|secret|token)\s*[:= ]|<[^>]+>/i.test(text)
+  return project
 }

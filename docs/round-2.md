@@ -4,7 +4,7 @@
 
 A freelancer should be able to paste a real request, check the client’s exact words, edit a brief and copy it without creating an account. The clearest proof of value is what happens when a client changes one answer. The rest of the agreed work should stay put.
 
-**Working deadline — Friday, 1 January 2027 at 10:00 AM IST.** The selection email and group notice give 1 January. The email calls it Thursday and says the team leader submits once. The [event page](https://wecodecoders.in/events/codepulse-48) lists 2 January and individual submissions. Until the organisers clarify, use the earlier deadline, prepare all three contribution statements and have Harshdeep coordinate a single entry. Check the [submission form](https://forms.gle/2hFyNPk3v1SWsS3w9) and official group before filing. Target 31 December at 8 PM IST for the final link checks.
+**Working deadline — Friday, 1 January 2027 at 10 AM IST.** Follow the earlier date in the selection email. The [Round 2 form](https://forms.gle/2hFyNPk3v1SWsS3w9) confirms that Harshdeep submits once for Upright. The public event page lists different information. Target 31 December at 8 PM IST for the final link checks.
 
 # How to spend the 72 hours
 
@@ -83,6 +83,8 @@ For eligible requests, one optional FastAPI call can send a user-approved masked
 
 # Owners and timing
 
+See [the three final Round 3 commitments](round-3.md) for the approved scope and demonstrations.
+
 | Owner | Round 2 work | Round 3 commitment and acceptance test |
 | --- | --- | --- |
 | Harshdeep Sharma, lead | Define records, rules, optional extraction, evidence checks and evaluation. Coordinate submission. | Adaptive follow-ups. After the client accepts writing the summary, stop asking who writes it and ask about the missing handoff date. |
@@ -103,4 +105,4 @@ For eligible requests, one optional FastAPI call can send a user-approved masked
 
 - Invite five new reviewers if time allows. Record time to approved copy, useful questions, missed details and corrections. Keep genuine feedback, Git history and individual contributions. Disclose ChatGPT and Codex help with planning and starter code, plus any actual runtime model, libraries, services and templates used.
 
-- Prepare a working app link, source repository, updated PDF, completed feature list, implementation details, changes from Round 1 and three Round 3 improvements. Test every link without sign-in.
+- Prepare the deployed product, public source repository, updated Drive PDF with viewer access, working features one per line, implementation details, reasons for changes, known limitations and three improvements. Test all three links without sign-in.
