@@ -53,7 +53,8 @@ export function Help({close}){
       <p><strong>3. Check assumptions</strong>Open Clarify scope to compare a private note with a quote, explore alternatives and draft a question. Use References to record preferences separately. Only the three highest-priority open questions reach the preview.</p>
       <p><strong>4. Track changes</strong>Add a client reply and choose Link decisions. Check the Decision map to see the sources for each item. Preview the effect of replacing a reply, withdrawing it or cancelling a deliverable.</p>
       <p><strong>5. Preview and copy</strong>Read the exact client text, then approve the preview. Copy the brief, checklist or questions separately. Edits require a fresh preview.</p>
-      <p className="notice">This session stays in this tab. Refreshing or closing the page clears your work. Copied text can remain on the device clipboard.</p>
+      <p><strong>Privacy settings</strong>Choose manual review, check the masked request or use a trusted device to save a draft. Local rules can miss details. No AI service is connected.</p>
+      <p className="notice">Refreshing or closing the page clears the current session. Saved drafts, downloads and clipboard content can remain on the device.</p>
       <div className="actions"><button className="primary" onClick={close}>Got it <Icon name="check"/></button></div>
     </div>
   </Dialog>

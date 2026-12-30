@@ -4,6 +4,7 @@ import {Clarify,References,Comparison,QuestionImpact} from './clarify.jsx'
 import {scenarioFor} from '../clarify.js'
 import {kinds} from '../index.js'
 import {DecisionMap,ReplyLinks,Removal} from './trace.jsx'
+import {PrivacyButton,RiskNote} from './privacy.jsx'
 import {sourceName} from '../trace.js'
 import {editForm,saveForm,selectEvidence,titles,reviewHint,isConflict} from '../workflow.js'
 import {topQuestions,clientView} from '../client.js'
@@ -96,6 +97,7 @@ function FieldEditor({row,project,close,onSave,onDelete,parent}){
           onChange={e=>change({priority:Number(e.target.value)})}/></label>
       </>}
       {row&&fields.status!=='Confirmed'&&<p className="hint"><strong>Impact</strong> {scenarioFor(row).impact}</p>}
+      <RiskNote text={[fields.label,missing?'':fields.value,fields.status==='Confirmed'?'':fields.question].join('\n')}/>
       <details open={!!fields.note||undefined}><summary><Icon name="lock" size={15}/>Private assumption</summary>
         <label>Only visible in this editor<textarea maxLength="6000" rows="2" value={fields.note}
           onChange={e=>change({note:e.target.value})} autoComplete="off" spellCheck={false} placeholder="What are you assuming about this item?"/></label>
@@ -149,7 +151,7 @@ function Item({row,project,edit,refresh,focus,selected,parent,explore}){
   </article>
 }
 
-export function Review({project,manual,back,newProject,next,setShared}){
+export function Review({project,manual,restored,back,newProject,next,changePrivacy,openPrivacy}){
   const [,setRevision]=useState(0)
   const [dialog,open]=useState(null)
   const [selected,select]=useState(null)
@@ -200,18 +202,22 @@ export function Review({project,manual,back,newProject,next,setShared}){
         <p>Check the client’s words, edit the draft and approve the agreed work.</p></div>
       <button className="primary" disabled={!rows.length} onClick={next}>Preview &amp; copy <Icon name="arrow"/></button>
     </div>
-    {manual&&<p role="status" className="notice">Automatic suggestions are unavailable. Your text is safe here. Add decisions and link quotes manually.</p>}
+    {restored&&<p role="status" className="notice">Reopened from this browser. Source quotes were rechecked. Review each decision again before sharing.</p>}
+    {manual==='chosen'&&<p role="status" className="notice">Manual review · Add decisions and select exact words from the original request.</p>}
+    {manual===true&&<p role="status" className="notice">Automatic suggestions are unavailable. Your text is safe here. Add decisions and link quotes manually.</p>}
     <div className="reviewColumns">
       <aside ref={aside}>
         <section className="paper panel original">
           <h2><Icon name="file"/>Original request</h2>
           <blockquote className={selected?.status}><Highlight source={sources[0]} selected={selected}/></blockquote>
+          <RiskNote text={sources[0].text}/>
           {sources.slice(1).map(source=>{
             const linked=rows.filter(r=>r.evidence.some(e=>e.id===source.id))
             const name=sourceName(project.sources,source.id)
             return <section key={source.id} className="reply" aria-label={name}>
               <div className="rowHead"><strong>{name}</strong><span className="sourceCount">{linked.length} linked</span></div>
               <blockquote className={selected?.status}><Highlight source={source} selected={selected}/></blockquote>
+              <RiskNote text={source.text}/>
               {linked.length>0&&<div className="replyLinks">
                 {linked.map(r=><button key={r.id} className="quote" onClick={()=>edit(r)}>{r.label}</button>)}
               </div>}
@@ -235,9 +241,13 @@ export function Review({project,manual,back,newProject,next,setShared}){
             :<p>No open questions.</p>}
           {!!questions.length&&<p className="subtle">Up to three, in priority order. Select one to edit it.</p>}
         </section>
-        <label className="checkLine device"><input type="checkbox" checked={project.privacy.device==='shared'}
-          onChange={e=>{const shared=e.target.checked;project.setPrivacy({mode:'Confidential',device:shared?'shared':'personal'});setShared(shared);refresh()}}/>
-          Shared device</label>
+        <section className="device">
+          <PrivacyButton settings={project.privacy} onClick={openPrivacy}/>
+          <label className="checkLine"><input type="checkbox" checked={project.privacy.device==='shared'}
+            onChange={e=>changePrivacy({mode:'Confidential',device:e.target.checked?'shared':'personal'})}/>
+            Shared device</label>
+          {project.privacy.device==='shared'&&<p>Local only. Clear the session when finished. Check your clipboard.</p>}
+        </section>
       </aside>
       <div className="groups">
         <div className="reviewTools">
@@ -301,6 +311,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
     {dialog?.type==='reply'&&<Dialog title="Add a client reply" close={close}>
       <p>Paste the client’s exact words. Choose Link decisions afterwards to attach the exact words to a field.</p>
       <textarea className="manualText" value={reply} aria-label="Client reply" onChange={e=>setReply(e.target.value)}/>
+      {reply.length<=6000&&<RiskNote text={reply}/>}
       {reply.length>6000&&<p role="alert" className="notice">Use up to 6,000 characters.</p>}
       <div className="actions"><button className="secondary" onClick={close}>Cancel</button>
         <button className="primary" disabled={!reply.trim()||reply.length>6000} onClick={()=>{

@@ -21,7 +21,7 @@ Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd
 4. Use **Add client reply** and **Link decisions** to attach a selected phrase to an answer. Open **Decision map** to see the exact evidence and related details. Preview a replacement, withdrawal or cancellation before applying it.
 5. Select **Preview & copy**. Check the actual outgoing text and choose **Approve preview**. Copy any of the three sections. If clipboard access is blocked, select the text and copy manually.
 
-Refreshing or closing the tab clears the session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
+Use **Privacy settings** to switch modes or start manually. Confidential is the default. Only an explicit save on a trusted device keeps an eligible draft across sessions. Refreshing or closing the tab clears the current session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
 
 ## What works today
 
@@ -32,7 +32,9 @@ Refreshing or closing the tab clears the session. Local rules can miss requireme
 - Record sources and element-level preferences separately from evidence. Links stay as text. A reference can prompt a question but cannot approve a requirement.
 - Review extracted fields separately from their classification. Require a second approval for the current client preview.
 - Link separate phrases from one reply to different decisions. Replacing a reply gives it a new source number. Withdrawing the last supporting quote reopens just the affected field. Cancelling a task also removes its directly linked details and questions.
-- Keep private assumptions out of client copy. The build makes no model calls and stores no drafts on disk. Paste and Copy are explicit user actions.
+- Screen sensitive text locally. Inspect a separate masked request and test one-time consent in Internal or Public mode. No model calls are made. Private assumptions and reference cards stay out of outgoing text.
+- Preview, mask and approve the client text before copying or downloading it. Shared devices block AI review, draft storage and downloads.
+- Explicitly save one eligible draft to this browser on a trusted device. Reopening checks expiry, structure and original quotes and clears approvals. This local copy is unencrypted and expires after seven days. An open attempt removes an expired copy.
 - Verify the API boundary with FastAPI and a strict Pydantic contract. The only endpoint is `GET /health`.
 
 ## Run the checks
@@ -49,7 +51,7 @@ The check command compiles the strict TypeScript project, bundles the React view
 
 `npm run build` generates a static site in `dist/site/`. Only that folder is needed for static hosting over HTTPS. `npm run preview` serves the current build locally. Rebuild after editing the source.
 
-Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser diagnostics. The local fixture closes after three minutes. It contains only fictional test data. For the health endpoint run `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000`.
+Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser diagnostics. The local fixture closes after three minutes. It contains only fictional test data. For the health endpoint run `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --no-access-log`.
 
 ## Project map
 
@@ -66,12 +68,13 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | src/model.ts | Typed decisions, error codes, evidence span checks |
 | src/trace.ts | Decision grouping, evidence changes, checklist and question differences |
 | src/review.ts | One in-memory session, approvals, dependencies and preview invalidation |
-| src/privacy.ts and src/client.ts | Device policy, basic sensitive-text warnings and client-facing text |
-| backend/ | Health endpoint and proposed extraction response validation |
+| src/privacy.ts, src/screen.ts and src/client.ts | Device policy, detection, masking and client-facing text |
+| src/vault.ts | Opt-in IndexedDB save, validation, expiry and deletion |
+| backend/ | Health endpoint, size and rate limits, deadlines and extraction response validation |
 | tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Phase 6 privacy and security checks](docs/phase-6.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
 
 ## Contributions
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, backend contract, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.
+Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, privacy controls, draft storage, backend safeguards, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.

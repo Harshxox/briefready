@@ -17,6 +17,7 @@ export function referenceCard(id:string,input:ReferenceInput):Reference {
     &&preferences.includes(input.preference)&&typeof input.reason==='string'&&input.reason.length<=500,
     'INVALID_FIELD')
   const source=input.source.trim()
+  requireThat(!/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069]/.test(source),'INVALID_SOURCE')
   if(/^[\w+.-]+:|^[/\\]{2}/.test(source)){
     let url:URL|undefined
     try{url=new URL(source)}catch{ /* reject below without echoing the input */ }

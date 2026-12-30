@@ -1,7 +1,8 @@
 import {classify,kinds,matchEvidence,requireThat,textAllowed} from './model.js'
 import type {ClientCopy,Decision,Evidence,Row,Source,Suggestion} from './model.js'
 import {clientView,formatCopy} from './client.js'
-import {defaults,policy,sensitive} from './privacy.js'
+import {defaults,policy} from './privacy.js'
+import {screen,screenClient} from './screen.js'
 import {clauses,isReference} from './clauses.js'
 import {referenceCard} from './references.js'
 import type {Reference,ReferenceInput} from './references.js'
@@ -34,7 +35,9 @@ export class BriefProject {
   #privacy = policy(defaults)
   #closed = false
   #generation = 0
-  #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean} | null = null
+  #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean, blocked:boolean,
+    text:ReturnType<typeof formatCopy>} | null = null
+  #consentId:string|null=null
 
   constructor(original: string, settings: Privacy = defaults) {
     this.#sources.set('request', source('request','request',original))
@@ -42,7 +45,7 @@ export class BriefProject {
   }
 
   #open() { requireThat(!this.#closed,'CLOSED') }
-  #changed() { this.#preview = null; this.#generation++ }
+  #changed() { this.#preview = null; this.#consentId=null; this.#generation++ }
 
   #field(id: string): Decision {
     this.#open()
@@ -308,10 +311,43 @@ export class BriefProject {
     this.#changed()
   }
 
-  preparePreview() {
-    const client=clientView(this.rows)
-    this.#preview={id:uid(),approved:false,client,sensitive:sensitive(JSON.stringify(client))}
-    return structuredClone(this.#preview)
+  // The transport is deliberately absent. A single-use check releases only
+  // the exact masked request, never the project, replies or private editor state.
+  prepareAIReview(){
+    this.#open()
+    const id=this.#consentId=uid()
+    const {masked,blocked,kinds}=screen(this.#sources.get('request')!.text)
+    const eligible=this.#privacy.canRequestAIConsent&&!blocked&&masked.length<=6000
+      &&screen(masked).count===0
+    const discard=()=>{if(this.#consentId===id)this.#consentId=null}
+    const authorize=(consent:boolean)=>{
+      this.#open()
+      requireThat(this.#consentId===id,'STALE_PREVIEW')
+      requireThat(eligible&&this.#privacy.canRequestAIConsent,'INVALID_POLICY')
+      requireThat(consent===true,'APPROVAL_REQUIRED')
+      discard()
+      return Object.freeze({id:'request' as const,text:masked})
+    }
+    return {masked,kinds,blocked,eligible,authorize,discard}
+  }
+
+  preparePreview(mask=false) {
+    requireThat(typeof mask==='boolean','INVALID_POLICY')
+    const result=screenClient(clientView(this.rows),mask)
+    const text=formatCopy(result.client)
+    // Formatting can join a sensitive label and a value on the same line.
+    const categories=new Set(result.screened)
+    let blocked=result.blocked
+    for(const key of ['brief','questions','checklist'] as const){
+      const check=screen(text[key])
+      check.kinds.forEach(k=>categories.add(k))
+      if(mask)text[key]=check.masked
+      if((mask?screen(text[key]):check).blocked)blocked=true
+    }
+    const snapshot={...result,id:uid(),approved:false,text,blocked,screened:[...categories],
+      sensitive:!mask&&categories.size>0}
+    this.#preview=snapshot
+    return structuredClone(snapshot)
   }
 
   #current(id:string) {
@@ -322,7 +358,7 @@ export class BriefProject {
 
   approvePreview(id:string, checkedSensitiveText=false) {
     const preview=this.#current(id)
-    requireThat(!preview.sensitive || checkedSensitiveText===true,'APPROVAL_REQUIRED')
+    requireThat(!preview.blocked&&(!preview.sensitive || checkedSensitiveText===true),'APPROVAL_REQUIRED')
     preview.approved=true
   }
 
@@ -330,7 +366,15 @@ export class BriefProject {
     const snapshot=this.#current(id)
     requireThat(snapshot.approved,'APPROVAL_REQUIRED')
     requireThat(['brief','checklist','questions'].includes(section),'INVALID_FIELD')
-    return formatCopy(snapshot.client)[section]
+    return snapshot.text[section]
+  }
+
+  downloadText(id:string){
+    requireThat(this.privacy.canDownload,'INVALID_POLICY')
+    return (['brief','checklist','questions'] as const).map((part,index)=>{
+      const value=this.copyText(id,part)
+      return value?['Project brief','Deliverables checklist','Client questions'][index]+'\n'+value:''
+    }).filter(Boolean).join('\n\n')
   }
 
   close() {

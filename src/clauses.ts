@@ -1,4 +1,5 @@
 import type { Evidence } from './model.js'
+import {screen} from './screen.js'
 
 export type Clause = Evidence & { heading: string, context?: Evidence, continuation?: boolean }
 export function snippet(source:Evidence, start:number, length:number): Evidence {
@@ -6,8 +7,8 @@ export function snippet(source:Evidence, start:number, length:number): Evidence 
 }
 
 const heading = /^(out of scope|not included|exclusions?|in scope|deliverables?|features?|requirements?|constraints?|acceptance criteria|success criteria|references?|examples?|inspiration|assumptions?)\s*:\s*/i
-const unsafe = /https?:\/\/|www\.|<[^>]+>|\b(?:ignore|disregard|override)\b.{0,60}\b(?:instructions?|prompts?|previous|system|rules?)\b|\b(?:api[_ -]?key|password|bearer|secret)\b/i
-export function untrusted(s:string){return unsafe.test(s)}
+const unsafe = /https?:\/\/|www\.|<[^>]+>|\b(?:ignore|disregard|override)\b.{0,60}\b(?:instructions?|prompts?|previous|system|rules?)\b|\b(?:api[_ -]?key|bearer|secret)\b/i
+export function untrusted(s:string){return unsafe.test(s)||screen(s).blocked}
 
 export function isReference(s:string){
   return /^\s*(?:references?|examples?|inspiration|assumptions?)\s*:/i.test(s)||

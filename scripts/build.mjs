@@ -15,7 +15,7 @@ const build = spawnSync(windows ? process.execPath : cli, [
 ], {stdio:'inherit'})
 if (build.error) throw build.error
 if (build.status !== 0) process.exit(build.status ?? 1)
-const styles=['style.css','clarify.css','trace.css'].map(file=>readFileSync('src/ui/'+file,'utf8'))
+const styles=['style.css','clarify.css','trace.css','privacy.css'].map(file=>readFileSync('src/ui/'+file,'utf8'))
 writeFileSync(out+'/style.css',styles.join('\n'))
 for (const file of ['index.html','mark.svg','illustration.svg']) {
   copyFileSync('src/ui/'+file, out+'/'+file)

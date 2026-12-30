@@ -1,3 +1,4 @@
+import {screen} from './screen.js'
 import {requireThat} from './model.js'
 
 export type Privacy = {
@@ -24,5 +25,5 @@ export function policy(settings: Privacy) {
 }
 
 export function sensitive(text: string) {
-  return /[\w.+-]+@[\w.-]+\.\w+|(?:\+?\d[() -]?){9,}|https?:\/\/|(?:api[_ -]?key|bearer|password|secret|token)\s*[:= ]|<[^>]+>/i.test(text)
+  return screen(text).count>0
 }

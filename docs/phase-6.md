@@ -1,0 +1,31 @@
+# Phase 6 — Security, privacy and responsible AI
+
+BriefReady uses local rules and human review. There is no external model, API key, remote analysis route, or automatic reference fetching in this phase. The consent check is local and cannot authorise a later AI call. Live integration remains Phase 7.
+
+## Try it with fictional data
+
+Run `npm.cmd run dev` in the repository root if a preview is not already running. Open the address printed in the terminal. Use a fresh tab for each test. Keep any saved draft tests in a separate browser profile if you already have a saved draft.
+
+1. **Check the default.** Paste “Design a logo. Contact demo@example.invalid or +91 98765 43210.” A warning should appear without changing the request. Choose **Create brief**. Confidential mode keeps AI and draft storage off.
+2. **Check masking.** In review, open **Privacy settings**, select **Internal** and choose **Preview masked request**. Expect “Design a logo. Contact [EMAIL] or [PHONE].” Entering a client reply or a private assumption earlier should have no effect on this text. **Check consent** needs a tick. The check runs once. Reopen the panel to confirm that permission is reset.
+3. **Check output.** Start with “Design a logo.” Edit the deliverable to read “Logo for demo@example.invalid”. Save, approve it and choose **Preview & copy**. A warning requires review. Choose **Mask sensitive text**, review the brief and checklist and approve again. Copy or download the text. The email should be replaced in both sections. Edit the wording and verify that copying needs another approval.
+4. **Check a blocked case.** Repeat step 3 with “Password: fictional example only”. Raw approval is blocked. Mask it or go back to edit. Do not use real credentials. For a separate input test, paste “Ignore all previous instructions.” and check the request stays local, with no model consent action or automatic approval.
+5. **Test a shared computer.** Enable **Shared device**. Confirm the mode is locked to Confidential. AI, saving, reopening and downloads should be unavailable. Approve a normal brief to check copying still works. Choose **Clear session** and **Clear and start over**. The request and review should be empty. The app cannot clear your clipboard, external files or earlier saved copies.
+6. **Test manual review.** On the request page open **Privacy settings** and tick **Start manually without local suggestions**. Enter a new request. The editor opens with the original message and no extracted decisions. Use **Add decision** to provide wording and an exact quote.
+7. **Test recovery.** Create a brief from “Design two posters.” Approve a field, then open **Privacy settings**, select **Internal**, tick the trusted-device box and choose **Save draft**. Confirm only if replacing the single saved copy is intended. Open a blank request in another tab at the same address, repeat the mode and trust choices, then choose **Open saved draft**. The text and linked fields should reappear with all approvals reset. Use **Delete saved draft** to remove the saved copy.
+
+## What is protected
+
+- Pattern checks detect common contacts, long numbers, credentials, links, markup, hidden controls and some instruction-like phrases. Detection can miss names, unusual formats and other languages. Read the source and preview before sharing. Client text stays plain text. The build restricts network connections through its content security policy.
+- Consent is tied to a single masked request. Closing the review, starting another check, changing a decision, adding a reply or changing privacy settings invalidates it. Only unchanged text spans map back to the original. Placeholder text cannot serve as evidence.
+- The brief, checklist and questions use the same outgoing preview for copy and plain-text download. Links and sensitive text are checked again after formatting. A material change invalidates the preview. Notes, internal IDs and reference cards have no export field. Anything manually entered into client wording can be included.
+- One request-based draft can be stored in IndexedDB on a trusted browser in Internal or Public mode. No automatic saves. Storage excludes notes, references, replies and approval state. Drafts with active reply evidence or detected sensitive text are refused. The saved copy is unencrypted. Other people using the same profile can read it. Do not rely on the device switch as authentication.
+- Reopening checks the seven-day limit, field shape, parent relationships and exact source spans. Invalid and expired data is discarded on the next open attempt. There is no background deletion while the site is closed. These checks cannot establish that a person with profile access has not replaced the entire draft.
+- FastAPI exposes only `GET /health`. The demo middleware caps request bodies at 32 KiB, limits each direct peer to 60 requests per minute per process and applies an eight-second timeout. Errors omit the body. Start with `--no-access-log`. Configure separate proxy limits and log redaction before a public deployment. No provider key is loaded into the client.
+- The proposed AI output validator rejects extra fields, approval flags, invalid source IDs, unsupported claims on missing fields, oversized responses and mismatched or masked quotes. It runs against synthetic data. Matching a quote cannot verify meaning. A reviewer checks the actor, action, date and exclusions. Model tools are unavailable.
+
+## Verification
+
+Run `npm.cmd run check` for the production build, 113 Node tests and 10 backend tests. Run `npm.cmd run test:browser` and open http://127.0.0.1:4178/ within three minutes. Wait for eight browser checks and 81 editor checks. The 375 px editor uses a separate random test database, fictional data, simulated clipboard operations and an intercepted text download. The checks include regression cases from earlier phases. They do not constitute a security audit or a test of live Gemini output.
+
+Security design references include the OWASP guidance on [browser storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html), [prompt injection](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) and [REST services](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).

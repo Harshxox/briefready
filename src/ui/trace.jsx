@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {Dialog,Icon} from './components.jsx'
+import {RiskNote} from './privacy.jsx'
 import {kinds} from '../index.js'
 import {groupDecisions,sourceName} from '../trace.js'
 import {selectEvidence,titles} from '../workflow.js'
@@ -206,6 +207,7 @@ export function ReplyLinks({project,source,replace,close,onApplied}){
           onChange={e=>{update(e.target.value);select(null);notice('')}}/>
       </label>
       {replace&&pending.length>0&&<p className="hint">Remove the queued quotes to edit this text.</p>}
+      {text.length<=6000&&<RiskNote text={text}/>}
       {text.length>6000&&<p role="alert" className="notice">Use up to 6,000 characters.</p>}
       <button className="textBtn accent" disabled={!readyText} onClick={()=>{
         input.current.select()
