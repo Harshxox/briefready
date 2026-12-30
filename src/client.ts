@@ -7,7 +7,8 @@ export function questionKey(question:string){
 
 export function topQuestions(rows:Row[]) {
   const seen = new Set<string>()
-  return rows.filter(row=>row.status!=='Confirmed' && row.question.trim())
+  const activeTasks=new Set(rows.filter(r=>r.kind==='deliverable'&&r.status==='Confirmed').map(r=>r.id))
+  return rows.filter(row=>row.status!=='Confirmed' && row.question.trim() && (!row.parent||activeTasks.has(row.parent)))
     .sort((a,b)=>b.priority-a.priority)
     .filter(row=>{
       const q=questionKey(row.question)

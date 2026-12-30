@@ -9,7 +9,7 @@ const files = new Map([
   ['/browser-ui.mjs',new URL('browser-ui.mjs',import.meta.url)],
   ...['index.html','app.js','style.css','mark.svg','illustration.svg','dm-sans.woff2','lora.woff2'].map(name =>
     ['/editor/'+name,new URL('../dist/site/'+name,import.meta.url)]),
-  ...['index','draft','model','review','privacy','client','clauses','language','conflicts','references'].map(name =>
+  ...['index','draft','model','review','privacy','client','clauses','language','conflicts','references','trace'].map(name =>
     ['/dist/'+name+'.js',new URL('../dist/'+name+'.js',import.meta.url)])
 ])
 const server=createServer(async(req,res)=>{

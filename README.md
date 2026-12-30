@@ -18,7 +18,8 @@ Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd
 1. Paste a message or select **Weekly report**, then **Create brief**.
 2. Select a quote to highlight its source. Use the pencil to correct a field, edit a question or select exact evidence. Check each item before approving it. **Review all** shows all pending confirmations together.
 3. Use **Clarify scope** or **Explore** on a decision to compare an assumption privately, inspect two interpretations and save an optional question. Use **References** to record examples or ask the client for one.
-4. Select **Preview & copy**. Check the actual outgoing text and choose **Approve preview**. Copy any of the three sections. If clipboard access is blocked, select the text and copy manually.
+4. Use **Add client reply** and **Link decisions** to attach a selected phrase to an answer. Open **Decision map** to see the exact evidence and related details. Preview a replacement, withdrawal or cancellation before applying it.
+5. Select **Preview & copy**. Check the actual outgoing text and choose **Approve preview**. Copy any of the three sections. If clipboard access is blocked, select the text and copy manually.
 
 Refreshing or closing the tab clears the session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
 
@@ -30,7 +31,7 @@ Refreshing or closing the tab clears the session. Local rules can miss requireme
 - Check possible misunderstandings about quantities, dates, roles, conditions and exclusions. Choose questions by impact and adjust their priority. Only the top three distinct open questions appear in client copy.
 - Record sources and element-level preferences separately from evidence. Links stay as text. A reference can prompt a question but cannot approve a requirement.
 - Review extracted fields separately from their classification. Require a second approval for the current client preview.
-- Link replies to decisions, withdraw a reply and preserve independently supported items. Cancel a task with its direct dependents.
+- Link separate phrases from one reply to different decisions. Replacing a reply gives it a new source number. Withdrawing the last supporting quote reopens just the affected field. Cancelling a task also removes its directly linked details and questions.
 - Keep private assumptions out of client copy. The build makes no model calls and stores no drafts on disk. Paste and Copy are explicit user actions.
 - Verify the API boundary with FastAPI and a strict Pydantic contract. The only endpoint is `GET /health`.
 
@@ -63,13 +64,14 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | src/clarify.ts and src/compare.ts | Local scenarios, alternatives, impact, open questions and private comparisons |
 | src/references.ts | Private reference cards and proposed questions |
 | src/model.ts | Typed decisions, error codes, evidence span checks |
+| src/trace.ts | Decision grouping, evidence changes, checklist and question differences |
 | src/review.ts | One in-memory session, approvals, dependencies and preview invalidation |
 | src/privacy.ts and src/client.ts | Device policy, basic sensitive-text warnings and client-facing text |
 | backend/ | Health endpoint and proposed extraction response validation |
 | tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
 
 ## Contributions
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, backend contract, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.
+Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, backend contract, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.

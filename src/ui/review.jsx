@@ -3,6 +3,8 @@ import {Icon,Dialog} from './components.jsx'
 import {Clarify,References,Comparison,QuestionImpact} from './clarify.jsx'
 import {scenarioFor} from '../clarify.js'
 import {kinds} from '../index.js'
+import {DecisionMap,ReplyLinks,Removal} from './trace.jsx'
+import {sourceName} from '../trace.js'
 import {editForm,saveForm,selectEvidence,titles,reviewHint,isConflict} from '../workflow.js'
 import {topQuestions,clientView} from '../client.js'
 
@@ -12,8 +14,9 @@ const details={
   Unclear:'The request has more than one possible meaning.',
   Missing:'The client hasn’t specified these details.'
 }
-function FieldEditor({row,project,close,onSave,onDelete}){
-  const [fields,setFields]=useState(()=>editForm(project,row))
+function FieldEditor({row,project,close,onSave,onDelete,parent}){
+  const [fields,setFields]=useState(()=>parent?
+    {...editForm(project),label:'Responsibility',kind:'owner',parent:parent.id,status:'Missing'}:editForm(project,row))
   const [sourceId,setSource]=useState('request')
   const [error,notice]=useState('')
   const input=useRef(null)
@@ -72,10 +75,10 @@ function FieldEditor({row,project,close,onSave,onDelete}){
       {!missing?<div className="evidenceInput">
         <div className="rowHead"><strong>Source evidence</strong>
           {sources.length>1&&<select aria-label="Evidence source" value={sourceId} onChange={e=>setSource(e.target.value)}>
-            {sources.map((s,i)=><option key={s.id} value={s.id}>{i?'Client reply '+i:'Original request'}</option>)}
+            {sources.map(s=><option key={s.id} value={s.id}>{sourceName(project.sources,s.id)}</option>)}
           </select>}
         </div>
-        {fields.links.map((link,i)=><div className="linked" key={i}><span>“{link.quote}”</span>
+        {fields.links.map((link,i)=><div className="linked" key={i}><span><b>{sourceName(project.sources,link.id)}</b> · “{link.quote}”</span>
           <button className="icon" type="button" aria-label={'Remove quote '+(i+1)} onClick={()=>change({links:fields.links.filter((_,n)=>n!==i)})}>
             <Icon name="close" size={16}/></button></div>)}
         <label>Select the exact words, then choose Link selection. Each confirmed quote must support the wording on its own.
@@ -162,8 +165,16 @@ export function Review({project,manual,back,newProject,next,setShared}){
   const byId=new Map(rows.map(r=>[r.id,r]))
   const questions=topQuestions(rows)
   const close=()=>open(null)
-  const refresh=()=>setRevision(v=>v+1)
-  function changed(){setFilter('All');select(null);refresh();report('');close()}
+  function refresh(){setRevision(v=>v+1);report('');notify('')}
+  function changed(){setFilter('All');select(null);refresh();close()}
+  function onApplied(impact){
+    changed()
+    const count=type=>impact.items.filter(i=>i.effect===type).length
+    const message=[count('reopened')+' reopened',count('review')+count('added')+' to review',
+      count('retained')+' still supported',count('held')+' on hold',count('removed')+' removed',count('updated')+' updated']
+    const affected=message.filter(m=>!m.startsWith('0 '))
+    report((affected.length?affected.join(' · '):'No linked decisions changed')+' · '+impact.unchanged+' unchanged')
+  }
   function savedQuestion(message){changed();report(message)}
   useEffect(()=>{
     if(!selected) return
@@ -195,11 +206,22 @@ export function Review({project,manual,back,newProject,next,setShared}){
         <section className="paper panel original">
           <h2><Icon name="file"/>Original request</h2>
           <blockquote className={selected?.status}><Highlight source={sources[0]} selected={selected}/></blockquote>
-          {sources.slice(1).map((source,i)=><div key={source.id} className="reply">
-            <div className="rowHead"><strong>Client reply {i+1}</strong>
-              <button className="textBtn danger" onClick={()=>open({type:'withdraw',source})}>Withdraw</button></div>
-            <blockquote className={selected?.status}><Highlight source={source} selected={selected}/></blockquote>
-          </div>)}
+          {sources.slice(1).map(source=>{
+            const linked=rows.filter(r=>r.evidence.some(e=>e.id===source.id))
+            const name=sourceName(project.sources,source.id)
+            return <section key={source.id} className="reply" aria-label={name}>
+              <div className="rowHead"><strong>{name}</strong><span className="sourceCount">{linked.length} linked</span></div>
+              <blockquote className={selected?.status}><Highlight source={source} selected={selected}/></blockquote>
+              {linked.length>0&&<div className="replyLinks">
+                {linked.map(r=><button key={r.id} className="quote" onClick={()=>edit(r)}>{r.label}</button>)}
+              </div>}
+              <div className="traceActions">
+                <button className="textBtn accent" onClick={()=>open({type:'link',source})}>Link decisions</button>
+                <button className="textBtn" onClick={()=>open({type:'replace',source})}>Replace</button>
+                <button className="textBtn danger" onClick={()=>open({type:'withdraw',source})}>Withdraw</button>
+              </div>
+            </section>
+          })}
           <button className="textBtn accent" onClick={()=>{setReply('');open({type:'reply'})}}><Icon name="plus" size={16}/>Add client reply</button>
           {notice&&<p className="subtle" role="status">{notice}</p>}
         </section>
@@ -230,7 +252,10 @@ export function Review({project,manual,back,newProject,next,setShared}){
         </div>
         {feedback&&<div className="savedQuestion" role="status"><Icon name="check" size={16}/>{feedback}</div>}
         <div className="rowHead draftTitle"><h2>Draft decisions</h2>
-          <button className="textBtn accent" onClick={()=>edit(undefined)}><Icon name="plus" size={16}/>Add decision</button></div>
+          <div className="traceActions">
+            {rows.length>0&&<button className="textBtn accent" onClick={()=>open({type:'map'})}><Icon name="tree" size={16}/>Decision map</button>}
+            <button className="textBtn accent" onClick={()=>edit(undefined)}><Icon name="plus" size={16}/>Add decision</button>
+          </div></div>
         {!!rows.length&&<div className="filters" role="group" aria-label="Filter decisions">
           {['All',...states].map(status=><button key={status} type="button" aria-pressed={filter===status}
             aria-label={'Show '+status.toLowerCase()+' decisions'} onClick={()=>{setFilter(status);select(null)}}>
@@ -265,28 +290,23 @@ export function Review({project,manual,back,newProject,next,setShared}){
       <div className="actions"><button className="secondary" onClick={close}>Go back</button>
         <button className="primary" onClick={approveVisible}>Approve {pending.length} items</button></div>
     </Dialog>}
-    {dialog?.type==='edit'&&<FieldEditor row={dialog.row} project={project} close={close} onSave={changed}
+    {dialog?.type==='edit'&&<FieldEditor parent={dialog.parent} row={dialog.row} project={project} close={close} onSave={changed}
       onDelete={()=>open({type:'remove',row:dialog.row})}/>}
-    {dialog?.type==='remove'&&<Dialog title="Remove this decision?" close={close}>
-      {rows.some(r=>r.parent===dialog.row.id)&&<p className="notice">Also removes {rows.filter(r=>r.parent===dialog.row.id).map(r=>r.label).join(', ')}.</p>}
-      <p>“{dialog.row.label}” and any fields that depend on it will leave the draft and checklist.</p>
-      <div className="actions"><button className="secondary" onClick={close}>Cancel</button>
-        <button className="primary" onClick={()=>{project.cancel(dialog.row.id);changed()}}>Remove decision</button></div>
-    </Dialog>}
+    {dialog?.type==='map'&&<DecisionMap {...{project,edit,close}}
+      locate={(link,status)=>{close();select({...link,status})}}
+      detail={parent=>open({type:'edit',parent})} remove={row=>open({type:'remove',row})}/>}
+    {(dialog?.type==='link'||dialog?.type==='replace')&&<ReplyLinks {...{project,close,onApplied}} source={dialog.source}
+      replace={dialog.type==='replace'}/>}
+    {(dialog?.type==='remove'||dialog?.type==='withdraw')&&<Removal {...{project,close,onApplied}} source={dialog.source} row={dialog.row}/>}
     {dialog?.type==='reply'&&<Dialog title="Add a client reply" close={close}>
-      <p>Paste the client’s exact words. Then edit the relevant decision and link the reply as evidence.</p>
+      <p>Paste the client’s exact words. Choose Link decisions afterwards to attach the exact words to a field.</p>
       <textarea className="manualText" value={reply} aria-label="Client reply" onChange={e=>setReply(e.target.value)}/>
       {reply.length>6000&&<p role="alert" className="notice">Use up to 6,000 characters.</p>}
       <div className="actions"><button className="secondary" onClick={close}>Cancel</button>
         <button className="primary" disabled={!reply.trim()||reply.length>6000} onClick={()=>{
           project.addReply(reply);setReply('');changed()
-          notify('Edit a decision, choose Confirmed or Unclear, then select the reply under Source evidence.')
+          notify('Reply saved. Choose Link decisions to use it as evidence.')
         }}>Add reply</button></div>
-    </Dialog>}
-    {dialog?.type==='withdraw'&&<Dialog title="Withdraw this reply?" close={close}>
-      <p>Any decision supported only by this reply will reopen. Decisions with independent evidence stay in the brief.</p>
-      <div className="actions"><button className="secondary" onClick={close}>Cancel</button>
-        <button className="primary" onClick={()=>{project.withdrawReply(dialog.source.id);notify('Reply withdrawn. Check the affected decisions.');changed()}}>Withdraw reply</button></div>
     </Dialog>}
   </main>
 }

@@ -5,6 +5,8 @@ import {defaults,policy,sensitive} from './privacy.js'
 import {clauses,isReference} from './clauses.js'
 import {referenceCard} from './references.js'
 import type {Reference,ReferenceInput} from './references.js'
+import {describeImpact,recoveryQuestion} from './trace.js'
+import type {Change,Mapping} from './trace.js'
 import type {Privacy} from './privacy.js'
 
 const uid = () => crypto.randomUUID()
@@ -23,14 +25,15 @@ function source(id: string, kind: Source['kind'], text: string): Source {
 
 // A project owns its approvals. No approval, evidence or preview state is shared across tabs.
 export class BriefProject {
-  readonly #sources = new Map<string,Source>()
-  readonly #fields = new Map<string,Decision>()
-  readonly #approved = new Map<string,Set<string>>()
+  #sources = new Map<string,Source>()
+  #fields = new Map<string,Decision>()
+  #approved = new Map<string,Set<string>>()
   readonly #assumptions = new Map<string,string>()
   readonly #references = new Map<string,Reference>()
   readonly #examples = new Map<string,{start:number,end:number}[]>()
   #privacy = policy(defaults)
   #closed = false
+  #generation = 0
   #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean} | null = null
 
   constructor(original: string, settings: Privacy = defaults) {
@@ -39,7 +42,7 @@ export class BriefProject {
   }
 
   #open() { requireThat(!this.#closed,'CLOSED') }
-  #changed() { this.#preview = null }
+  #changed() { this.#preview = null; this.#generation++ }
 
   #field(id: string): Decision {
     this.#open()
@@ -166,17 +169,96 @@ export class BriefProject {
     requireThat(current?.kind==='reply' && current.active,'INVALID_SOURCE')
     this.#sources.set(id,Object.freeze({...current,active:false}))
     for (const f of this.#fields.values()) {
-      if(!f.links.some(link=>link.id===id)) continue
+      if(f.cancelled||!f.links.some(link=>link.id===id)) continue
       for (const link of f.links) if(link.id===id) this.#approved.get(f.id)?.delete(key(link))
       f.links=f.links.filter(link=>link.id!==id)
       f.revision++
       if(!f.links.length) {
         // Keep the historical reply in the private source list, never as an active claim.
         f.value=''
+        if(!f.question.trim())f.question=recoveryQuestion(f.kind)
         this.#approved.delete(f.id)
       }
     }
     this.#changed()
+  }
+
+  #reply(id:string){
+    const reply=this.#sources.get(id)
+    requireThat(reply?.active&&reply.kind==='reply','INVALID_SOURCE')
+    return reply
+  }
+
+  #mapReply(sourceId:string,mappings:Mapping[],retiring?:string){
+    const reply=this.#reply(sourceId)
+    requireThat(Array.isArray(mappings)&&mappings.length<=100,'INVALID_MAPPING')
+    const targets=new Set<string>()
+    for(const m of mappings){
+      requireThat(m&&typeof m==='object'&&!Array.isArray(m),'INVALID_MAPPING')
+      const keys=m.mode==='create'?['kind','label','parent']:['fieldId']
+      requireThat(Object.keys(m).every(k=>['mode','start','quote',...keys].includes(k)),'INVALID_MAPPING')
+      const link=matchEvidence(reply,{id:sourceId,start:m.start,quote:m.quote})
+      if(m.mode==='create'){
+        requireThat(!(m.kind==='deliverable'&&m.parent!==null),'INVALID_PARENT')
+        this.add({kind:m.kind,label:m.label,value:link.quote,links:[link],parent:m.parent})
+        continue
+      }
+      requireThat((m.mode==='answer'||m.mode==='support')&&!targets.has(m.fieldId),'INVALID_MAPPING')
+      targets.add(m.fieldId)
+      const field=this.#field(m.fieldId)
+      if(m.mode==='support'){
+        requireThat(this.#row(field).status==='Confirmed','UNRESOLVED')
+        requireThat(!field.links.some(e=>e.id===sourceId)&&field.links.some(e=>e.id!==retiring),'INVALID_MAPPING')
+        this.edit(field.id,{links:[...field.links,link]})
+      }else{
+        // A new answer replaces the old basis. Do not silently treat an old
+        // ambiguous quote or a different answer as independent evidence.
+        this.edit(field.id,{value:link.quote,links:[link],flagged:false})
+      }
+    }
+  }
+
+  // Stage on an isolated copy. A failed selection or abandoned preview leaves
+  // the current decisions, source identities and approved client copy intact.
+  previewChange(change:Change){
+    this.#open()
+    const generation=this.#generation
+    const staged=new BriefProject(this.#sources.get('request')!.text,this.#privacy)
+    staged.#sources=new Map(this.#sources)
+    staged.#fields=structuredClone(this.#fields)
+    staged.#approved=structuredClone(this.#approved)
+    let replyId:string|undefined
+    switch(change.type){
+      case 'link':
+        requireThat(Array.isArray(change.mappings)&&change.mappings.length>0,'INVALID_MAPPING')
+        staged.#mapReply(change.sourceId,change.mappings)
+        break
+      case 'replace': {
+        const previous=staged.#reply(change.sourceId)
+        requireThat(previous.text!==change.text,'INVALID_SOURCE')
+        replyId=staged.addReply(change.text)
+        staged.#mapReply(replyId,change.mappings,change.sourceId)
+        staged.withdrawReply(change.sourceId)
+        break
+      }
+      case 'withdraw': staged.withdrawReply(change.sourceId); break
+      case 'cancel': staged.cancel(change.fieldId); break
+      default: requireThat(false,'INVALID_MAPPING')
+    }
+    const impact=describeImpact(this.rows,staged.rows)
+    const apply=()=>{
+      this.#open()
+      requireThat(this.#generation===generation,'STALE_REVIEW')
+      this.#sources=staged.#sources
+      this.#fields=staged.#fields
+      this.#approved=staged.#approved
+      for(const id of this.#assumptions.keys()){
+        if(this.#fields.get(id)?.cancelled)this.#assumptions.delete(id)
+      }
+      this.#examples.clear()
+      this.#changed()
+    }
+    return {impact,replyId,apply}
   }
 
   cancel(id: string) {
