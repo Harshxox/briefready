@@ -7,7 +7,7 @@ import {BriefProject} from './review.js'
 // One explicitly saved, request-only draft in this browser profile. No auto-save.
 // Parent slots are local to the snapshot. Never restore runtime IDs or approvals.
 const lifetime=7*86400000
-type StoredField=Omit<Required<Suggestion>,'parent'> & {parent:number|null}
+type StoredField=Omit<Required<Suggestion>,'parent'> & {parent:number|null,origin?:'gemini'}
 type Snapshot={version:1,saved:number,mode:Privacy['mode'],request:string,fields:StoredField[]}
 
 function exact(value:unknown,keys:string[]){
@@ -19,7 +19,8 @@ export function snapshot(project:BriefProject,now=Date.now()):Snapshot{
   const privacy=project.privacy
   requireThat(privacy.canOfferSave,'INVALID_POLICY')
   const rows=project.rows
-  const fields=rows.map(({label,kind,value,question,flagged,priority,parent,evidence})=>({
+  const fields:StoredField[]=rows.map(({id,label,kind,value,question,flagged,priority,parent,evidence})=>({
+    ...(project.fromAI(id)?{origin:'gemini' as const}:{}),
     label,kind,value,question,flagged,priority,parent:parent===null?null:rows.findIndex(r=>r.id===parent),
     links:evidence.map(({id,start,quote})=>({id,start,quote}))
   }))
@@ -40,7 +41,9 @@ export function restore(data:unknown,settings:Privacy,now=Date.now()){
   const project=new BriefProject(raw.request,{device:'trusted',mode:raw.mode==='Internal'?'Internal':settings.mode})
   const ids=new Map<number,string>()
   for(const f of raw.fields){
-    requireThat(exact(f,['label','kind','value','question','flagged','priority','parent','links'])
+    const keys=['label','kind','value','question','flagged','priority','parent','links']
+    if(f?.origin==='gemini')keys.push('origin')
+    requireThat(exact(f,keys)
       &&kinds.includes(f.kind)&&textAllowed(f.label,120)&&typeof f.value==='string'&&f.value.length<=6000
       &&typeof f.question==='string'&&f.question.length<=1000&&typeof f.flagged==='boolean'
       &&Number.isInteger(f.priority)&&Array.isArray(f.links)&&f.links.length<=100
@@ -54,7 +57,8 @@ export function restore(data:unknown,settings:Privacy,now=Date.now()){
       if((f.parent!==null)!==children)return
       const parent=f.parent===null?null:ids.get(f.parent)
       requireThat(parent!==undefined,'INVALID_PARENT')
-      ids.set(i,project.add({...f,parent}))
+      const {origin,...field}=f
+      ids.set(i,project.add({...field,parent},origin))
     })
   }
   return project

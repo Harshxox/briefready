@@ -39,11 +39,13 @@ class RequestBoundary:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
+                if not any(k == b"content-security-policy" for k, _ in message["headers"]):
+                    message["headers"].append(
+                        (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"))
                 message["headers"].extend([
                     (b"cache-control", b"no-store"),
                     (b"x-content-type-options", b"nosniff"),
                     (b"referrer-policy", b"no-referrer"),
-                    (b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"),
                 ])
             await send(message)
 

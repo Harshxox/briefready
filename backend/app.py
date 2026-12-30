@@ -1,19 +1,103 @@
-"""No client ingestion or external processing. Only the health route is mounted."""
-from fastapi import FastAPI
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+"""Same-origin BriefReady UI and optional, consent-only Gemini gateway."""
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from backend.boundary import RequestBoundary
+from backend.gemini import Gemini, MaskedRequest, MODEL, ProviderError, unique_object
 
-app = FastAPI(title="BriefReady", docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(RequestBoundary)
-
-
-@app.exception_handler(RequestValidationError)
-async def invalid_request(request, exc):
-    return JSONResponse({"error": "Invalid request"}, status_code=422)
+SITE = Path(__file__).resolve().parents[1] / "dist" / "site"
+ASSETS = {"style.css", "app.js", "app.js.LEGAL.txt", "mark.svg", "illustration.svg",
+          "dm-sans.woff2", "lora.woff2", "dm-sans-LICENSE.txt", "lora-LICENSE.txt"}
+ERRORS = {"quota": 429, "timeout": 504, "unavailable": 503, "invalid_output": 502, "restricted": 422}
 
 
-@app.get("/health")
-def health() -> dict[str, str | bool]:
-    return {"status": "ok", "service": "BriefReady", "external_processing": False}
+def error(name, code):
+    return JSONResponse({"error": name}, status_code=code)
+
+
+def same_origin(request, public_origin):
+    origin = request.headers.get("origin", "")
+    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+        return False
+    if public_origin:
+        return origin == public_origin and request.headers.get("host") == urlsplit(public_origin).netloc
+    return (request.url.hostname in {"127.0.0.1", "localhost", "::1"}
+            and origin == f"{request.url.scheme}://{request.headers.get('host')}")
+
+
+def create_app(provider=None, public_origin=""):
+    if public_origin:
+        parsed = urlsplit(public_origin)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or public_origin != f"https://{parsed.netloc}":
+            raise ValueError("Configure an exact HTTPS origin without a trailing slash")
+    app = FastAPI(title="BriefReady", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(RequestBoundary, timeout=22, limit=180)
+    # These extra limits apply only to eligible model requests, not static assets.
+    peer = RequestBoundary(None, limit=6)
+    total = RequestBoundary(None, limit=20)
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "service": "BriefReady", "external_processing": provider is not None}
+
+    @app.post("/api/suggestions")
+    async def suggestions(request: Request):
+        if provider is None:
+            return error("offline", 503)
+        if not same_origin(request, public_origin) or request.headers.get("x-briefready-consent") != "once":
+            return error("consent_required", 403)
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            return error("invalid_request", 415)
+        try:
+            raw = json.loads((await request.body()).decode("utf-8"), object_pairs_hook=unique_object)
+            approved = MaskedRequest.model_validate(raw)
+            if not approved.allowed():
+                return error("restricted", 422)
+        except (ValueError, TypeError, RecursionError):
+            return error("invalid_request", 422)
+        if not peer.allowed(request.client.host if request.client else "local") or not total.allowed("overall"):
+            return error("quota", 429)
+        try:
+            return await provider.analyse(approved)
+        except ProviderError as exc:
+            category = str(exc) if str(exc) in ERRORS else "unavailable"
+            return error(category, ERRORS[category])
+
+    @app.get("/")
+    @app.get("/index.html")
+    def editor():
+        page = SITE / "index.html"
+        if not page.exists():
+            return error("build_required", 503)
+        html = page.read_text(encoding="utf-8")
+        if provider is not None:
+            marker = ' data-simulation="true"' if provider.simulated else ''
+            html = html.replace("connect-src 'none'", "connect-src 'self'").replace(
+                "</head>", f'<meta name="briefready-model" content="{MODEL}"{marker}></head>')
+        return HTMLResponse(html, headers={
+            "Content-Security-Policy": "default-src 'self'; connect-src " +
+            ("'self'" if provider else "'none'") + "; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+            "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        })
+
+    def static(request: Request):
+        asset = request.url.path.lstrip("/")
+        path = SITE / asset
+        if asset not in ASSETS or not path.is_file():
+            return error("not_found", 404)
+        return FileResponse(path, media_type="text/javascript" if asset.endswith(".js") else None)
+
+    for asset in ASSETS:
+        app.add_api_route("/" + asset, static, methods=["GET"])
+
+    return app
+
+
+key = os.environ.get("GEMINI_API_KEY", "").strip()
+app = create_app(Gemini(key) if key else None, os.environ.get("BRIEFREADY_ORIGIN", "").strip())
+del key

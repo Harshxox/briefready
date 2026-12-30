@@ -4,7 +4,8 @@ import {Clarify,References,Comparison,QuestionImpact} from './clarify.jsx'
 import {scenarioFor} from '../clarify.js'
 import {kinds} from '../index.js'
 import {DecisionMap,ReplyLinks,Removal} from './trace.jsx'
-import {PrivacyButton,RiskNote} from './privacy.jsx'
+import {PrivacyButton,PrivacyPanel,RiskNote} from './privacy.jsx'
+import {GeminiReview,model} from './gemini.jsx'
 import {sourceName} from '../trace.js'
 import {editForm,saveForm,selectEvidence,titles,reviewHint,isConflict} from '../workflow.js'
 import {topQuestions,clientView} from '../client.js'
@@ -124,6 +125,7 @@ function Item({row,project,edit,refresh,focus,selected,parent,explore}){
   return <article className={'item '+row.status}>
     <div className="rowHead">
       <div className="itemName"><h3>{row.label}</h3>
+        {project.fromAI(row.id)&&<small className="aiBadge">Gemini draft</small>}
         {project.assumption(row.id)&&<span title="Has private notes" aria-label="Private note"><Icon name="lock" size={14}/></span>}
       </div>
       <div className="rowTools">
@@ -151,7 +153,7 @@ function Item({row,project,edit,refresh,focus,selected,parent,explore}){
   </article>
 }
 
-export function Review({project,manual,restored,back,newProject,next,changePrivacy,openPrivacy}){
+export function Review({project,manual,restored,back,newProject,next,changePrivacy}){
   const [,setRevision]=useState(0)
   const [dialog,open]=useState(null)
   const [selected,select]=useState(null)
@@ -167,6 +169,7 @@ export function Review({project,manual,restored,back,newProject,next,changePriva
   const byId=new Map(rows.map(r=>[r.id,r]))
   const questions=topQuestions(rows)
   const close=()=>open(null)
+  const openPrivacy=()=>open({type:'privacy'})
   function refresh(){setRevision(v=>v+1);report('');notify('')}
   function changed(){setFilter('All');select(null);refresh();close()}
   function onApplied(impact){
@@ -250,6 +253,15 @@ export function Review({project,manual,restored,back,newProject,next,changePriva
         </section>
       </aside>
       <div className="groups">
+        {model&&project.privacy.device!=='shared'&&<section className="aiOffer">
+          <div><h3>Optional Gemini review</h3>
+            <p>{project.privacy.localOnly?'Confidential mode keeps processing in this tab.':
+              'Check for overlooked decisions. Preview the exact text before sending.'}</p>
+          </div>
+          {project.privacy.localOnly?
+            <button className="secondary" onClick={openPrivacy}>Privacy options</button>:
+            <button className="secondary" onClick={()=>open({type:'gemini'})}>Review with Gemini</button>}
+        </section>}
         <div className="reviewTools">
           <button type="button" className="tool" aria-label="Clarify scope" disabled={!rows.length} onClick={()=>open({type:'clarify'})}>
             <span className="toolIcon"><Icon name="compare" size={19}/></span>
@@ -289,6 +301,10 @@ export function Review({project,manual,restored,back,newProject,next,changePriva
         <div className="endActions"><button className="primary" disabled={!rows.length} onClick={next}>Preview &amp; copy <Icon name="arrow"/></button></div>
       </div>
     </div>
+    {dialog?.type==='privacy'&&<PrivacyPanel settings={project.privacy} change={changePrivacy} {...{project,close}}
+      clear={()=>{close();newProject()}} review={()=>open({type:'gemini'})}/>}
+    {dialog?.type==='gemini'&&<GeminiReview {...{project,close}} added={count=>
+      savedQuestion(count+' Gemini '+(count===1?'suggestion':'suggestions')+' added. Check the new items before sharing.')}/>}
     {dialog?.type==='clarify'&&<Clarify {...{project,refresh,close}} focus={dialog.row} onSaved={savedQuestion}/>}
     {dialog?.type==='references'&&<References {...{project,refresh,close}} onSaved={savedQuestion}/>}
     {dialog?.type==='batch'&&<Dialog title="Review confirmed items" close={close}>

@@ -4,14 +4,14 @@ import unittest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend.app import app
+from backend.app import create_app
 from backend.boundary import RequestBoundary
 from backend.contracts import verify_output
 
 
 class PrivacyBoundary(unittest.TestCase):
     def test_size_and_headers(self):
-        with TestClient(app) as client:
+        with TestClient(create_app()) as client:
             response = client.get("/health")
             self.assertEqual(response.headers["cache-control"], "no-store")
             self.assertEqual(response.headers["x-content-type-options"], "nosniff")
@@ -21,7 +21,7 @@ class PrivacyBoundary(unittest.TestCase):
             self.assertEqual(client.post("/analyse", json={"text": "sample"}).status_code, 404)
 
     def test_rate_limit_uses_socket_peer(self):
-        service = RequestBoundary(app, limit=2)
+        service = RequestBoundary(create_app(), limit=2)
         with TestClient(service) as client:
             for _ in range(2):
                 self.assertEqual(client.get("/health").status_code, 200)

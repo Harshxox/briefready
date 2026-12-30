@@ -24,3 +24,19 @@
   .reviewColumns section.device{margin-bottom:4px}
   .modeLabel select{width:100%}
 }
+.aiOffer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:15px 17px;gap:12px;border:1px solid #d8cffb;border-radius:14px;background:#f7f5ff;margin-bottom:14px}
+.aiOffer>div{flex:1 1 230px}
+.aiOffer p{margin-top:4px;font-size:14px}
+.aiOffer .secondary,.geminiBody .aiProvider{color:#5037bc}
+.aiBadge{padding:3px 7px;font-size:11px;border-radius:6px;background:var(--tint);color:#4c349f;font-weight:650;flex:none}
+.itemName:has(.aiBadge){min-width:0;flex-wrap:wrap;overflow-wrap:anywhere}
+.aiChoice{display:flex;gap:12px;align-items:baseline;padding:13px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.aiChoice:has(input:checked){border-color:#947ceb;background:#f6f4ff}
+.aiChoice.duplicate{cursor:default;color:var(--dim);background:#f8f8fb}
+.aiChoice input{flex:none;accent-color:var(--accent);width:16px;height:16px;margin:0}
+.aiChoice>span{display:grid;min-width:0;overflow-wrap:anywhere;gap:4px;line-height:1.45;font-size:15px}
+.aiChoice small{font-size:13px;color:var(--dim)}
+.aiChoice .aiRelated{background:#fff4d8;color:#744610;padding:6px 9px;border-radius:7px}
+.aiChoice q{white-space:pre-wrap}
+.geminiBody .aiProvider{font-weight:650}
+.simulationNote{padding:8px 16px;color:#764100;background:#fff0cb;text-align:center;font-size:14px;font-weight:600}

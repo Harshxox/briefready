@@ -23,6 +23,12 @@ Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd
 
 Use **Privacy settings** to switch modes or start manually. Confidential is the default. Only an explicit save on a trusted device keeps an eligible draft across sessions. Refreshing or closing the tab clears the current session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
 
+## Optional Gemini review
+
+The local editor works independently. To try the same review flow with fixed fictional results, run `npm.cmd run test:review` and follow the [Phase 7 test steps](docs/phase-7.md). This starts a five-minute simulation on port 4179.
+
+For live suggestions, install the Python dependencies listed below and run `npm.cmd run dev:ai` in an interactive terminal. Enter a Gemini API key at the hidden prompt. Open [the FastAPI editor](http://127.0.0.1:8000/), create a brief, then choose **Privacy settings → Internal → Review with Gemini**. Review the masked text before deciding whether to send it. Anyone who has a key can also use the server environment variable `GEMINI_API_KEY`. Keep keys out of browser code, commits, screenshots and chat.
+
 ## What works today
 
 - Keep original text, exact source positions and IDs alongside draft decisions.
@@ -32,10 +38,10 @@ Use **Privacy settings** to switch modes or start manually. Confidential is the 
 - Record sources and element-level preferences separately from evidence. Links stay as text. A reference can prompt a question but cannot approve a requirement.
 - Review extracted fields separately from their classification. Require a second approval for the current client preview.
 - Link separate phrases from one reply to different decisions. Replacing a reply gives it a new source number. Withdrawing the last supporting quote reopens just the affected field. Cancelling a task also removes its directly linked details and questions.
-- Screen sensitive text locally. Inspect a separate masked request and test one-time consent in Internal or Public mode. No model calls are made. Private assumptions and reference cards stay out of outgoing text.
+- Screen sensitive text locally. Inspect a masked request in Internal or Public mode. On a configured server, opt into one Gemini call and select suggestions after comparing them with the local draft. Private assumptions and reference cards stay out of outgoing text.
 - Preview, mask and approve the client text before copying or downloading it. Shared devices block AI review, draft storage and downloads.
 - Explicitly save one eligible draft to this browser on a trusted device. Reopening checks expiry, structure and original quotes and clears approvals. This local copy is unencrypted and expires after seven days. An open attempt removes an expired copy.
-- Verify the API boundary with FastAPI and a strict Pydantic contract. The only endpoint is `GET /health`.
+- FastAPI serves the editor, `GET /health` and `POST /api/suggestions`. Pydantic and the browser check suggestions against the exact source. A timeout or invalid result leaves the local draft intact.
 
 ## Run the checks
 
@@ -70,11 +76,12 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | src/review.ts | One in-memory session, approvals, dependencies and preview invalidation |
 | src/privacy.ts, src/screen.ts and src/client.ts | Device policy, detection, masking and client-facing text |
 | src/vault.ts | Opt-in IndexedDB save, validation, expiry and deletion |
-| backend/ | Health endpoint, size and rate limits, deadlines and extraction response validation |
+| src/ai.ts and src/ui/gemini.jsx | Consent, response checks, duplicate detection and selective import |
+| backend/ | Same-origin editor, health, request limits, Gemini extraction and Pydantic checks |
 | tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Phase 6 privacy and security checks](docs/phase-6.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Phase 6 privacy and security checks](docs/phase-6.md), [Phase 7 Gemini verification](docs/phase-7.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
 
 ## Contributions
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, privacy controls, draft storage, backend safeguards, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.
+Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, privacy controls, draft storage, backend safeguards, optional Gemini review, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.

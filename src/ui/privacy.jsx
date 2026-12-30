@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react'
 import {Dialog,Icon} from './components.jsx'
 import {policy} from '../privacy.js'
 import {screen} from '../screen.js'
+import {model} from './gemini.jsx'
 import {localDraft} from '../vault.js'
 
 export function RiskNote({text}){
@@ -50,10 +51,10 @@ function ConsentCheck({project,close}){
   </Dialog>
 }
 
-const modes={Confidential:'No AI or saved drafts. You control copies and downloads.',Internal:'Remove secrets first. Review a masked copy before any future AI use.',
+const modes={Confidential:'No AI or saved drafts. You control copies and downloads.',Internal:'Remove secrets first. Review a masked copy before sharing.',
   Public:'Public requests still go through masking and consent.'}
 
-export function PrivacyPanel({settings,change,project,manual,setManual,canOpen,reopen,clear,close}){
+export function PrivacyPanel({settings,change,project,manual,setManual,canOpen,reopen,clear,close,review}){
   const rules=policy(settings)
   const shared=rules.device==='shared'
   const [busy,setBusy]=useState(false)
@@ -77,7 +78,7 @@ export function PrivacyPanel({settings,change,project,manual,setManual,canOpen,r
   if(check)return <ConsentCheck project={project} close={()=>openCheck(false)}/>
   return <Dialog title="Privacy settings" close={()=>{if(!busy)close()}}>
     <div className="privacyBody">
-      <p className="localLine"><Icon name="lock" size={17}/>Local processing · No AI calls or analytics</p>
+      <p className="localLine"><Icon name="lock" size={17}/>{model&&!rules.localOnly?'Local by default · Gemini only with consent':'Local processing · No AI calls or analytics'}</p>
       <fieldset className="privacyFields" disabled={busy}>
         <label className="checkLine"><input type="checkbox" checked={shared} onChange={e=>
           update({device:e.target.checked?'shared':'personal',mode:'Confidential'})}/>Shared device</label>
@@ -92,8 +93,8 @@ export function PrivacyPanel({settings,change,project,manual,setManual,canOpen,r
         {setManual&&<label className="checkLine"><input type="checkbox" checked={manual} onChange={e=>setManual(e.target.checked)}/>
           Start manually without local suggestions</label>}
         {rules.canRequestAIConsent&&(project?
-          <button className="secondary" onClick={()=>openCheck(true)}>Preview masked request</button>:
-          <p>After creating a brief, open Privacy settings to check the masked request.</p>)}
+          <button className="secondary" onClick={model?review:()=>openCheck(true)}>{model?'Review with Gemini':'Preview masked request'}</button>:
+          <p>{model?'Create your local brief first, then choose Review with Gemini.':'After creating a brief, open Privacy settings to check the masked request.'}</p>)}
         {!rules.localOnly&&<label className="checkLine"><input type="checkbox" checked={rules.device==='trusted'}
           onChange={e=>update({...settings,device:e.target.checked?'trusted':'personal'})}/>
           I trust this device for local storage</label>}

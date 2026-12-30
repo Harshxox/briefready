@@ -8,11 +8,13 @@
   },
   "scripts": {
     "dev": "npm run build && npm run preview",
+    "dev:ai": "npm run build && python -m backend.run",
     "preview": "node scripts/serve.mjs",
     "build": "node node_modules/typescript/bin/tsc -p tsconfig.json && node scripts/build.mjs",
     "test": "npm run build && node --experimental-test-isolation=none --test tests/*.test.mjs",
     "test:api": "python -m unittest discover -s backend/tests -v",
     "test:browser": "npm run build && node tests/serve-browser-check.mjs",
+    "test:review": "npm run build && python -m backend.tests.serve_review",
     "check": "npm test && npm run test:api"
   },
   "dependencies": {

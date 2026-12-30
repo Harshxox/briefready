@@ -3,6 +3,7 @@ import type {ClientCopy,Decision,Evidence,Row,Source,Suggestion} from './model.j
 import {clientView,formatCopy} from './client.js'
 import {defaults,policy} from './privacy.js'
 import {screen,screenClient} from './screen.js'
+import {reviewSuggestions} from './ai.js'
 import {clauses,isReference} from './clauses.js'
 import {referenceCard} from './references.js'
 import type {Reference,ReferenceInput} from './references.js'
@@ -38,6 +39,7 @@ export class BriefProject {
   #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean, blocked:boolean,
     text:ReturnType<typeof formatCopy>} | null = null
   #consentId:string|null=null
+  readonly #aiFields=new Set<string>()
 
   constructor(original: string, settings: Privacy = defaults) {
     this.#sources.set('request', source('request','request',original))
@@ -97,11 +99,12 @@ export class BriefProject {
     return {id,kind,label,value,links:refs,question,priority,flagged,parent,revision,cancelled:false}
   }
 
-  add(input: Suggestion) {
+  add(input: Suggestion, restoredOrigin?:'gemini') {
     this.#open()
     checkPatch(input)
     const id=uid()
     this.#fields.set(id,this.#validate(input,id,1))
+    if(restoredOrigin==='gemini')this.#aiFields.add(id)
     this.#changed()
     return id
   }
@@ -311,24 +314,51 @@ export class BriefProject {
     this.#changed()
   }
 
-  // The transport is deliberately absent. A single-use check releases only
-  // the exact masked request, never the project, replies or private editor state.
+  fromAI(id:string){this.#field(id);return this.#aiFields.has(id)}
+
+  // A single-use check releases only the exact masked request. A newer preview
+  // or any project mutation invalidates even an already in-flight response.
   prepareAIReview(){
     this.#open()
     const id=this.#consentId=uid()
-    const {masked,blocked,kinds}=screen(this.#sources.get('request')!.text)
+    const source=this.#sources.get('request')!
+    const {masked,blocked,kinds}=screen(source.text)
+    let authorized=false,received=false
     const eligible=this.#privacy.canRequestAIConsent&&!blocked&&masked.length<=6000
-      &&screen(masked).count===0
+      &&screen(masked).count===0&&Boolean(masked.replace(/\[(EMAIL|IDENTIFIER|PHONE|LINK)\]/gi,'').trim())
     const discard=()=>{if(this.#consentId===id)this.#consentId=null}
     const authorize=(consent:boolean)=>{
       this.#open()
-      requireThat(this.#consentId===id,'STALE_PREVIEW')
+      requireThat(this.#consentId===id&&!authorized,'STALE_PREVIEW')
       requireThat(eligible&&this.#privacy.canRequestAIConsent,'INVALID_POLICY')
       requireThat(consent===true,'APPROVAL_REQUIRED')
-      discard()
+      authorized=true
       return Object.freeze({id:'request' as const,text:masked})
     }
-    return {masked,kinds,blocked,eligible,authorize,discard}
+    const receive=(data:unknown)=>{
+      this.#open()
+      requireThat(this.#consentId===id&&authorized&&!received,'STALE_PREVIEW')
+      received=true
+      const choices=reviewSuggestions(source,this.rows,data)
+      const apply=(indices:number[])=>{
+        this.#open()
+        requireThat(this.#consentId===id&&this.#privacy.canRequestAIConsent,'STALE_PREVIEW')
+        requireThat(Array.isArray(indices)&&indices.length>0&&new Set(indices).size===indices.length,'INVALID_FIELD')
+        const pending=indices.map(i=>{
+          const choice=choices[i]
+          requireThat(Number.isInteger(i)&&choice&&!choice.duplicate,'INVALID_FIELD')
+          return this.#validate(choice.field,uid(),1)
+        })
+        for(const field of pending){
+          this.#fields.set(field.id,field)
+          this.#aiFields.add(field.id)
+        }
+        this.#changed()
+        return pending.length
+      }
+      return {choices:structuredClone(choices),apply}
+    }
+    return {masked,kinds,blocked,eligible,authorize,receive,discard}
   }
 
   preparePreview(mask=false) {
@@ -383,6 +413,7 @@ export class BriefProject {
     this.#approved.clear()
     this.#assumptions.clear()
     this.#references.clear()
+    this.#aiFields.clear()
     this.#examples.clear()
     this.#changed()
     this.#closed=true

@@ -1,4 +1,4 @@
-"""Prospective extraction output. Never accept client approvals or issue project IDs here."""
+"""Validated extraction output. Never accept client approvals or issue project IDs here."""
 import re
 from typing import Literal
 

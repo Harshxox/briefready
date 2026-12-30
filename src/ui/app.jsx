@@ -5,6 +5,7 @@ import {createReview,copyReviewed} from '../workflow.js'
 import {PrivacyButton,PrivacyPanel,RiskNote} from './privacy.jsx'
 import {Icon,Help,Dialog} from './components.jsx'
 import {Review} from './review.jsx'
+import {model,simulated} from './gemini.jsx'
 
 function Header({stage,help}){
   return <header><div className="nav">
@@ -90,7 +91,8 @@ function Request({initial,create,back,settings,change,reopen,clear}){
     </form>
     <div className="private">
       <PrivacyButton settings={settings} onClick={()=>openPrivacy(true)}/>
-      <span>{manual?'Manual review':settings.device==='shared'?'Clear this tab when finished.':'Your request stays in this tab by default.'}</span>
+      <span>{manual?'Manual review':settings.device==='shared'?'Clear this tab when finished.':
+        model?'Local by default. Optional Gemini review after you create a brief.':'Your request stays in this tab by default.'}</span>
     </div>
     {privacy&&<PrivacyPanel {...{settings,change,reopen,manual,setManual}} canOpen={!back&&!text}
       clear={back?()=>{openPrivacy(false);clear()}:null} close={()=>openPrivacy(false)}/>}
@@ -232,12 +234,12 @@ function App(){
     setModal(null)
   }
   return <>
+    {simulated&&<div className="simulationNote">Local test only · Simulated Gemini replies · No Google connection</div>}
     <Header stage={stage} help={()=>setModal({type:'help'})}/>
     {stage===0&&<Request {...{settings,change,reopen,clear}} initial={original} create={start} back={session?()=>setStage(1):null}/>}
     {stage===1&&<Review {...session} back={()=>setStage(0)} newProject={()=>setModal({type:'clear'})}
-      changePrivacy={change} openPrivacy={()=>setModal({type:'privacy'})} next={()=>{setPreview(session.project.preparePreview());setStage(2)}}/>}
+      changePrivacy={change} next={()=>{setPreview(session.project.preparePreview());setStage(2)}}/>}
     {stage===2&&<Preview key={preview.id} clear={clear} mask={()=>setPreview(session.project.preparePreview(true))} project={session.project} preview={preview} back={()=>{setPreview(null);setStage(1)}}/>}
-    {modal?.type==='privacy'&&<PrivacyPanel {...{settings,change,clear}} project={session.project} close={()=>setModal(null)}/>}
     {modal?.type==='help'&&<Help close={()=>setModal(null)}/>}
     {(modal?.type==='clear'||modal?.type==='replace')&&<Dialog title={modal.text?'Rebuild your brief?':'Start a new request?'} close={()=>setModal(null)}>
       <p>This clears the brief, edits, replies, private notes and references from this tab. A saved draft, downloaded files and copied text may remain on the device.</p>

@@ -3,7 +3,7 @@ import unittest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from backend.app import app
+from backend.app import create_app
 from backend.contracts import verify_suggestion
 
 
@@ -14,7 +14,7 @@ class PhaseOne(unittest.TestCase):
                          links=[dict(id="request", start=16, quote="Final draft")])
 
     def test_health_and_no_ingestion(self):
-        with TestClient(app) as client:
+        with TestClient(create_app()) as client:
             self.assertEqual(client.get("/health").json(), {
                 "status": "ok", "service": "BriefReady", "external_processing": False})
             self.assertEqual(client.post("/analyse", json={}).status_code, 404)
