@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 
@@ -15,7 +15,9 @@ const build = spawnSync(windows ? process.execPath : cli, [
 ], {stdio:'inherit'})
 if (build.error) throw build.error
 if (build.status !== 0) process.exit(build.status ?? 1)
-for (const file of ['index.html','style.css','mark.svg','illustration.svg']) {
+const styles=['style.css','clarify.css'].map(file=>readFileSync('src/ui/'+file,'utf8'))
+writeFileSync(out+'/style.css',styles.join('\n'))
+for (const file of ['index.html','mark.svg','illustration.svg']) {
   copyFileSync('src/ui/'+file, out+'/'+file)
 }
 for (const [name,style] of [['dm-sans','normal'],['lora','italic']]) {

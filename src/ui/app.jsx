@@ -193,7 +193,7 @@ function App(){
     {stage===2&&<Preview project={session.project} preview={preview} back={()=>{setPreview(null);setStage(1)}}/>}
     {modal?.type==='help'&&<Help close={()=>setModal(null)}/>}
     {(modal?.type==='clear'||modal?.type==='replace')&&<Dialog title={modal.text?'Rebuild your brief?':'Start a new request?'} close={()=>setModal(null)}>
-      <p>This clears the existing brief, edits and private notes. Anything you copied may remain on your clipboard.</p>
+      <p>This clears the existing brief, edits, private notes and references. Anything you copied may remain on your clipboard.</p>
       <div className="actions"><button className="secondary" onClick={()=>setModal(null)}>Cancel</button>
         <button className="primary" onClick={reset}>{modal.text?'Rebuild brief':'Clear and start over'}</button></div>
     </Dialog>}

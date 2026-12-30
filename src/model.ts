@@ -44,7 +44,7 @@ export type ErrorCode =
   | 'INVALID_REQUEST' | 'INVALID_SOURCE' | 'INVALID_EVIDENCE'
   | 'INVALID_FIELD' | 'INVALID_PARENT' | 'INVALID_POLICY'
   | 'STALE_REVIEW' | 'UNRESOLVED' | 'STALE_PREVIEW' | 'APPROVAL_REQUIRED'
-  | 'CLOSED'
+  | 'REFERENCE_ONLY' | 'DUPLICATE_QUESTION' | 'CLOSED'
 export class ReviewError extends Error {
   constructor(readonly code: ErrorCode) {
     super(code)

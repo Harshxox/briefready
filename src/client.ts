@@ -1,13 +1,17 @@
 import {qty} from './language.js'
 import type {ClientCopy, Row} from './model.js'
 
+export function questionKey(question:string){
+  return question.trim().toLowerCase().replace(/\s+/g,' ').replace(/[.!?]+$/,'').trim()
+}
+
 export function topQuestions(rows:Row[]) {
   const seen = new Set<string>()
   return rows.filter(row=>row.status!=='Confirmed' && row.question.trim())
     .sort((a,b)=>b.priority-a.priority)
     .filter(row=>{
-      const q=row.question.trim()
-      if(seen.has(q)) return false
+      const q=questionKey(row.question)
+      if(!q||seen.has(q)) return false
       seen.add(q)
       return true
     }).slice(0,3)

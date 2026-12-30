@@ -1,6 +1,8 @@
 import React, {useEffect,useRef} from 'react'
 
 const lines={
+  compare:'M3 4h7v7H3zM14 13h7v7h-7zM7 14v3h4m-2-2 2 2-2 2M17 10V7h-4m2-2-2 2 2 2',
+  book:'M4 3h14a2 2 0 0 1 2 2v16H6a3 3 0 0 1-3-3V5a2 2 0 0 1 1-2M3 18a3 3 0 0 1 3-3h14M9 3v8l3-2 3 2V3',
   arrow:'M4 12h15m-6-6 6 6-6 6',
   back:'M20 12H4m6-6-6 6 6 6',
   help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 2.8c-1 .6-1 1-1 2M12 17h.01',
@@ -47,7 +49,8 @@ export function Help({close}){
     <div className="stepsText">
       <p><strong>1. Paste one request</strong>Try your own text or choose a sample. Local rules suggest a first draft, even without internet access.</p>
       <p><strong>2. Check the evidence</strong>Select a quote to see its exact source. Correct any mistakes with the pencil. Approve each supported item to include it. You can leave questions open.</p>
-      <p><strong>3. Preview and copy</strong>Read the exact client text, then approve the preview. Copy the brief, checklist or questions separately. Edits require a fresh preview.</p>
+      <p><strong>3. Check assumptions</strong>Open Clarify scope to compare a private note with a quote, explore alternatives and draft a question. Use References to record preferences separately. Only the three highest-priority open questions reach the preview.</p>
+      <p><strong>4. Preview and copy</strong>Read the exact client text, then approve the preview. Copy the brief, checklist or questions separately. Edits require a fresh preview.</p>
       <p className="notice">This session stays in this tab. Refreshing or closing the page clears your work. Copied text can remain on the device clipboard.</p>
       <div className="actions"><button className="primary" onClick={close}>Got it <Icon name="check"/></button></div>
     </div>

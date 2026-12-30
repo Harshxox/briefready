@@ -2,6 +2,9 @@ import {classify,kinds,matchEvidence,requireThat,textAllowed} from './model.js'
 import type {ClientCopy,Decision,Evidence,Row,Source,Suggestion} from './model.js'
 import {clientView,formatCopy} from './client.js'
 import {defaults,policy,sensitive} from './privacy.js'
+import {clauses,isReference} from './clauses.js'
+import {referenceCard} from './references.js'
+import type {Reference,ReferenceInput} from './references.js'
 import type {Privacy} from './privacy.js'
 
 const uid = () => crypto.randomUUID()
@@ -24,6 +27,8 @@ export class BriefProject {
   readonly #fields = new Map<string,Decision>()
   readonly #approved = new Map<string,Set<string>>()
   readonly #assumptions = new Map<string,string>()
+  readonly #references = new Map<string,Reference>()
+  readonly #examples = new Map<string,{start:number,end:number}[]>()
   #privacy = policy(defaults)
   #closed = false
   #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean} | null = null
@@ -41,6 +46,21 @@ export class BriefProject {
     const field = this.#fields.get(id)
     requireThat(field && !field.cancelled, 'INVALID_FIELD')
     return field
+  }
+
+  // A narrower selection inside a quoted example is still an example.
+  #overlapsExample(span:{id:string,start:number,end:number}){
+    let ranges=this.#examples.get(span.id)
+    if(!ranges){
+      ranges=[]
+      for(const c of clauses(this.#sources.get(span.id)!.text)){
+        if(!isReference(c.quote)&&!isReference(c.context?.quote??''))continue
+        ranges.push({start:c.start,end:c.start+c.quote.length})
+        if(c.context)ranges.push({start:c.context.start,end:c.context.start+c.context.quote.length})
+      }
+      this.#examples.set(span.id,ranges)
+    }
+    return ranges.some(r=>span.start<r.end&&span.end>r.start)
   }
 
   #validate(input: Suggestion, id: string, revision: number): Decision {
@@ -63,6 +83,7 @@ export class BriefProject {
       requireThat(link && typeof link === 'object' && Object.keys(link).every(k =>
         ['id','quote','start','end'].includes(k)), 'INVALID_EVIDENCE')
       const span=matchEvidence(this.#sources.get(link.id),link)
+      if(!flagged&&value.trim())requireThat(!this.#overlapsExample(span),'REFERENCE_ONLY')
       requireThat(!seen.has(key(span)) && (!('end' in link) || link.end===span.end),'INVALID_EVIDENCE')
       seen.add(key(span))
       return {id:span.id,quote:span.quote,start:span.start}
@@ -180,6 +201,23 @@ export class BriefProject {
 
   assumption(id:string) { this.#field(id); return this.#assumptions.get(id) ?? '' }
 
+  get references() { this.#open(); return [...this.#references.values()] }
+
+  saveReference(input:ReferenceInput, existing?:string){
+    this.#open()
+    requireThat(existing===undefined || this.#references.has(existing),'INVALID_FIELD')
+    const id=existing??uid()
+    this.#references.set(id,referenceCard(id,input))
+    this.#changed()
+    return id
+  }
+
+  removeReference(id:string){
+    this.#open()
+    requireThat(this.#references.delete(id),'INVALID_FIELD')
+    this.#changed()
+  }
+
   get privacy() { this.#open(); return {...this.#privacy} }
 
   setPrivacy(settings: Privacy) {
@@ -218,6 +256,8 @@ export class BriefProject {
     this.#fields.clear()
     this.#approved.clear()
     this.#assumptions.clear()
+    this.#references.clear()
+    this.#examples.clear()
     this.#changed()
     this.#closed=true
   }

@@ -1,5 +1,7 @@
 import React,{useState,useRef,useEffect} from 'react'
 import {Icon,Dialog} from './components.jsx'
+import {Clarify,References,Comparison,QuestionImpact} from './clarify.jsx'
+import {scenarioFor} from '../clarify.js'
 import {kinds} from '../index.js'
 import {editForm,saveForm,selectEvidence,titles,reviewHint,isConflict} from '../workflow.js'
 import {topQuestions,clientView} from '../client.js'
@@ -40,6 +42,7 @@ function FieldEditor({row,project,close,onSave,onDelete}){
     } catch(err) {
       notice(({
         INVALID_EVIDENCE:conflict?'Remove the conflicting quotes and link the statement that supports your decision.':'Link an exact quote or mark the item as Missing.',
+        REFERENCE_ONLY:'A reference alone cannot confirm scope. Replace it with the client’s explicit instruction or leave this open.',
         UNRESOLVED:'Enter the confirmed wording before saving.',
         INVALID_PARENT:'Change or remove the dependent fields first.',
         INVALID_FIELD:'Check the title, priority and field lengths.',
@@ -89,9 +92,12 @@ function FieldEditor({row,project,close,onSave,onDelete}){
         <label>Priority (0–100, highest first)<input type="number" min="0" max="100" value={fields.priority}
           onChange={e=>change({priority:Number(e.target.value)})}/></label>
       </>}
+      {row&&fields.status!=='Confirmed'&&<p className="hint"><strong>Impact</strong> {scenarioFor(row).impact}</p>}
       <details open={!!fields.note||undefined}><summary><Icon name="lock" size={15}/>Private assumption</summary>
         <label>Only visible in this editor<textarea maxLength="6000" rows="2" value={fields.note}
-          onChange={e=>change({note:e.target.value})} placeholder="What are you assuming about this item?"/></label></details>
+          onChange={e=>change({note:e.target.value})} autoComplete="off" spellCheck={false} placeholder="What are you assuming about this item?"/></label>
+        {row&&<Comparison row={{...row,evidence:fields.status==='Missing'?[]:fields.links,status:fields.status,value:fields.value,kind:fields.kind}} note={fields.note}/>}
+      </details>
       {!!error && <p className="notice" role="alert">{error}</p>}
       <div className="actions">
         {row&&<button type="button" className="textBtn danger remove" onClick={onDelete}><Icon name="trash" size={16}/>Remove</button>}
@@ -107,7 +113,7 @@ function Highlight({source,selected}){
   return <>{source.text.slice(0,selected.start)}<mark>{selected.quote}</mark>{source.text.slice(selected.end)}</>
 }
 
-function Item({row,project,edit,refresh,focus,selected,parent}){
+function Item({row,project,edit,refresh,focus,selected,parent,explore}){
   const confirmed=row.status==='Confirmed'
   const hint=reviewHint(row)
   return <article className={'item '+row.status}>
@@ -115,7 +121,10 @@ function Item({row,project,edit,refresh,focus,selected,parent}){
       <div className="itemName"><h3>{row.label}</h3>
         {project.assumption(row.id)&&<span title="Has private notes" aria-label="Private note"><Icon name="lock" size={14}/></span>}
       </div>
-      <button className="icon" onClick={edit} aria-label={'Edit '+row.label}><Icon name="edit" size={17}/></button>
+      <div className="rowTools">
+        <button className="textBtn explore" aria-label={'Explore '+row.label} onClick={explore}>Explore</button>
+        <button className="icon" onClick={edit} aria-label={'Edit '+row.label}><Icon name="edit" size={17}/></button>
+      </div>
     </div>
     {parent&&<div className="belongs">For {parent.value||parent.label}</div>}
     {confirmed?<div className="value">{row.value}</div>:<div className="value">{row.question||'To be confirmed'}</div>}
@@ -143,6 +152,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
   const [selected,select]=useState(null)
   const [reply,setReply]=useState('')
   const [notice,notify]=useState('')
+  const [feedback,report]=useState('')
   const [filter,setFilter]=useState('All')
   const aside=useRef(null)
   const rows=project.rows
@@ -153,7 +163,8 @@ export function Review({project,manual,back,newProject,next,setShared}){
   const questions=topQuestions(rows)
   const close=()=>open(null)
   const refresh=()=>setRevision(v=>v+1)
-  function changed(){setFilter('All');select(null);refresh();close()}
+  function changed(){setFilter('All');select(null);refresh();report('');close()}
+  function savedQuestion(message){changed();report(message)}
   useEffect(()=>{
     if(!selected) return
     const mark=aside.current.querySelector('mark')
@@ -198,7 +209,7 @@ export function Review({project,manual,back,newProject,next,setShared}){
             <p>Approve a confirmed deliverable to include it here.</p>}
           <hr/>
           <h2><Icon name="chat"/>Client questions</h2>
-          {questions.length?<ol>{questions.map(r=><li key={r.id}><button className="asLink" onClick={()=>edit(r)}>{r.question}</button></li>)}</ol>
+          {questions.length?<ol>{questions.map(r=><li key={r.id}><QuestionImpact row={r}/><button className="asLink" onClick={()=>edit(r)}>{r.question}</button></li>)}</ol>
             :<p>No open questions.</p>}
           {!!questions.length&&<p className="subtle">Up to three, in priority order. Select one to edit it.</p>}
         </section>
@@ -207,6 +218,17 @@ export function Review({project,manual,back,newProject,next,setShared}){
           Shared device</label>
       </aside>
       <div className="groups">
+        <div className="reviewTools">
+          <button type="button" className="tool" aria-label="Clarify scope" disabled={!rows.length} onClick={()=>open({type:'clarify'})}>
+            <span className="toolIcon"><Icon name="compare" size={19}/></span>
+            <span><b>Clarify scope</b><small>Scenarios &amp; private assumptions</small></span>
+          </button>
+          <button type="button" className="tool" aria-label="References" onClick={()=>open({type:'references'})}>
+            <span className="toolIcon"><Icon name="book" size={19}/></span>
+            <span><b>References{project.references.length?' ('+project.references.length+')':''}</b><small>Examples &amp; preferences</small></span>
+          </button>
+        </div>
+        {feedback&&<div className="savedQuestion" role="status"><Icon name="check" size={16}/>{feedback}</div>}
         <div className="rowHead draftTitle"><h2>Draft decisions</h2>
           <button className="textBtn accent" onClick={()=>edit(undefined)}><Icon name="plus" size={16}/>Add decision</button></div>
         {!!rows.length&&<div className="filters" role="group" aria-label="Filter decisions">
@@ -226,12 +248,14 @@ export function Review({project,manual,back,newProject,next,setShared}){
               <p>{group.length?details[s]:'No items in this section.'}</p>
             </div>
             {group.map(row=><Item key={row.id} {...{row,project,refresh,selected}} parent={byId.get(row.parent)} edit={()=>edit(row)}
-              focus={(link,status)=>select({...link,status})}/>)}
+              explore={()=>open({type:'clarify',row})} focus={(link,status)=>select({...link,status})}/>)}
           </section>
         })}
         <div className="endActions"><button className="primary" disabled={!rows.length} onClick={next}>Preview &amp; copy <Icon name="arrow"/></button></div>
       </div>
     </div>
+    {dialog?.type==='clarify'&&<Clarify {...{project,refresh,close}} focus={dialog.row} onSaved={savedQuestion}/>}
+    {dialog?.type==='references'&&<References {...{project,refresh,close}} onSaved={savedQuestion}/>}
     {dialog?.type==='batch'&&<Dialog title="Review confirmed items" close={close}>
       <p>Check each statement against the quoted words. If one is wrong, go back to edit or approve items individually.</p>
       <div className="batch">{pending.map(r=><div key={r.id}>
