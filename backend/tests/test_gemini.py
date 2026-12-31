@@ -149,4 +149,5 @@ class ReviewGateway(unittest.TestCase):
 
     def test_request_budget_before_provider_calls(self):
         self.assertEqual([self.submit().status_code for _ in range(7)], [200]*6+[429])
+        self.assertEqual(self.submit().headers["Retry-After"], "60")
         self.assertEqual(len(self.calls), 6)

@@ -20,7 +20,8 @@ ERRORS = {"quota": 429, "timeout": 504, "unavailable": 503, "invalid_output": 50
 
 
 def error(name, code):
-    return JSONResponse({"error": name}, status_code=code)
+    return JSONResponse({"error": name}, status_code=code,
+                        headers={"Retry-After": "60"} if code == 429 else {})
 
 
 def same_origin(request, public_origin):
@@ -39,7 +40,8 @@ def create_app(provider=None, public_origin=""):
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or public_origin != f"https://{parsed.netloc}":
             raise ValueError("Configure an exact HTTPS origin without a trailing slash")
     app = FastAPI(title="BriefReady", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(RequestBoundary, timeout=22, limit=180)
+    app.add_middleware(RequestBoundary, timeout=22, limit=180,
+                       read_paths={"/health", "/", "/index.html", *("/" + name for name in ASSETS)})
     # These extra limits apply only to eligible model requests, not static assets.
     peer = RequestBoundary(None, limit=6)
     total = RequestBoundary(None, limit=20)
@@ -102,5 +104,6 @@ def create_app(provider=None, public_origin=""):
 
 
 key = os.environ.get("GEMINI_API_KEY", "").strip()
-app = create_app(Gemini(key) if key else None, os.environ.get("BRIEFREADY_ORIGIN", "").strip())
+origin = os.environ.get("BRIEFREADY_ORIGIN", "").strip() or os.environ.get("RENDER_EXTERNAL_URL", "").strip()
+app = create_app(Gemini(key) if key else None, origin)
 del key

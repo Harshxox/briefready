@@ -10,6 +10,18 @@ from backend.contracts import verify_output
 
 
 class PrivacyBoundary(unittest.TestCase):
+    def test_hosted_editor_and_probes_do_not_spend_the_api_quota(self):
+        service = RequestBoundary(create_app(), limit=1, read_paths={"/health", "/app.js"})
+        with TestClient(service) as client:
+            for _ in range(3):
+                self.assertEqual(client.get("/health").status_code, 200)
+                if client.get("/app.js").status_code == 429:
+                    self.fail("Public file used the API quota")
+            self.assertEqual(client.post("/api/suggestions").status_code, 503)
+            self.assertEqual(client.post("/health").status_code, 429)
+            self.assertEqual(client.get("/health").status_code, 200)
+            self.assertEqual(client.get("/other").status_code, 429)
+
     def test_size_and_headers(self):
         with TestClient(create_app()) as client:
             response = client.get("/health")

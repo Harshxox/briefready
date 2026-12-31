@@ -1,15 +1,13 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {extname} from 'node:path'
-import {orbitAssets} from './orbit-assets.mjs'
+import {siteAssets} from './site-assets.mjs'
 
 const base = new URL('../dist/site/',import.meta.url)
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8','.woff2':'font/woff2','.svg':'image/svg+xml','.txt':'text/plain',
   '.jpg':'image/jpeg','.webp':'image/webp'}
-const assets=['index.html','mark.svg','illustration.svg','app.js','app.js.LEGAL.txt','style.css',
-  'dm-sans.woff2','lora.woff2','dm-sans-LICENSE.txt','lora-LICENSE.txt',...orbitAssets]
-const paths = new Map(assets.map(name=>['/'+name,new URL(name,base)]))
+const paths = new Map(siteAssets.map(name=>['/'+name,new URL(name,base)]))
 paths.set('/',paths.get('/index.html'))
 const port=Number(process.env.PORT || 5173)
 const server=createServer(async (req,res)=>{

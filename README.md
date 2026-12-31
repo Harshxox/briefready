@@ -6,6 +6,8 @@ BriefReady turns one client request into an editable project brief, a checklist 
 
 ## Review and reliability
 
+[Phase 11 hosting and verification](docs/phase-11.md) explains the single Render web service, the browser-only backup and how to check a release without a Gemini key.
+
 [Phase 10.7 parsing and mobile review](docs/phase-10-7.md) covers conversational requests, mixed scope, known approvers, shared deadlines and five new browser walkthroughs using fictional requests.
 
 [Phase 10.6 usability and retest](docs/phase-10-6.md) covers inline corrections, quantity approval, questions-first sharing, the two checklist copies and five simulated reviewer sessions.

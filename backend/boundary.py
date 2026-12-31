@@ -7,12 +7,13 @@ from starlette.responses import JSONResponse
 
 
 class RequestBoundary:
-    def __init__(self, app, *, limit=60, window=60, timeout=8, byte_limit=32768):
+    def __init__(self, app, *, limit=60, window=60, timeout=8, byte_limit=32768, read_paths=()):
         self.app = app
         self.limit = limit
         self.window = window
         self.timeout = timeout
         self.byte_limit = byte_limit
+        self.read_paths = frozenset(read_paths)
         self.recent = {}
 
     def allowed(self, client):
@@ -55,7 +56,10 @@ class RequestBoundary:
                                headers=headers)(scope, receive, secure)
 
         async def handle():
-            if not self.allowed((scope.get("client") or ("unknown",))[0]):
+            # Several browsers behind the same gateway can load the editor at once.
+            # Only named read-only files and readiness probes bypass the API bucket.
+            public_read = scope["method"] in {"GET", "HEAD"} and scope["path"] in self.read_paths
+            if not public_read and not self.allowed((scope.get("client") or ("unknown",))[0]):
                 return await fail(429)
             lengths = [v for k, v in scope["headers"] if k == b"content-length"]
             if lengths:
