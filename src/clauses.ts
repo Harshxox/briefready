@@ -106,6 +106,7 @@ export function clauses(text:string):Clause[] {
         continue
       }
       if(hasSeparateOutput(sentence)||untrusted(sentence) || isReference(sentence) || /^(?:if|unless|provided that|subject to|depending on|maybe|possibly|optional(?:ly)?)\b/i.test(sentence.trim()) ||
+        /\b(?:is|are|would be|will be|remains?)\s+optional\b/i.test(sentence) ||
         (!/\bbut\s+(?:include|add|support|build|allow|create|design|deliver)\b/i.test(sentence) &&
         /^(?:please (?:do not|don['’]t)|do not|no|without|don['’]t|exclude|omit|leave out|avoid)\b/i.test(sentence.trim()))) {
         emit(sentence,m.index)

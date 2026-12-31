@@ -48,6 +48,8 @@ export function namedApproval(text:string){
 export function conditionalQuestion(text:string){
   const question=namedApproval(text)
   if(question)return question
+  const optionalStatement=/^(.{1,100}?)\s+(?:is|are|would be|will be|remains?)\s+optional$/i.exec(text)
+  if(optionalStatement)return 'Should we include '+optionalStatement[1]+' in the agreed scope?'
   const optional=/^(?:maybe|possibly|optionally|perhaps)\s+(?:add|include|use|enable|provide|offer)\s+(.{1,60}?)(?:\s+later)?$/i.exec(text)
   if(optional)return 'Should we include '+optional[1]+' now or leave it for later?'
   const depends=/^(?:please )?(?:add|include|use|enable|provide|offer|create|design|build|deliver)\s+([\p{L}\d][\p{L}\d -]{1,60}?)\s+(?:only )?(?:if|when|unless|subject to)\b/iu.exec(text)

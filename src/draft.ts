@@ -192,6 +192,12 @@ export function draft(text: string, settings?: Privacy): BriefProject {
         [snippet(clause,term.index,term[0].length)],subjectName
           ?'What date should we plan for the '+subjectName+' if it goes ahead?':L.question(name),timing?80:45)
     }
+    // A vague quality instruction about an existing output is not another deliverable.
+    if(!testHeading &&
+      /^make\s+(?:the|our|it|them)\s+.{0,90}\b(?:easy|simple|clear|modern|clean|fast|intuitive|professional|responsive|minimal)(?:\s+to\s+\w+(?:\s+\w+){0,3})?$/i.test(body)){
+      if(!terms.length)add('Quality criterion','acceptance','',refs,'What measurable quality should this output meet?',70)
+      continue
+    }
     const wording=clean(body)
     if(!hasWords(wording)||terms.length&&/\b(?:should be|must be|needs? to be|make it|should look|must look|feels?|looks?|should have|should feel|should work|be|to be|is)$/i.test(wording))continue
     const date=L.date.exec(body)??L.bareDate.exec(body)
