@@ -139,6 +139,21 @@ test('A changed agreed deadline targets the same record but requires explicit se
   assert.match(p.rows.find(r=>r.id===before.id).value,/8 July/)
   assert.deepEqual(p.prepareReplyReview(p.addReply('Yes.')).local,[])
 })
+test('Live phrasing variants and split positive and negative statements',()=>{
+  const p=draft(cases[4][1],mode)
+  const source=p.sources[0]
+  for(const text of ['Exclude vacant flats from the average but include their usage in the total.',
+    'Send the committee a building total without flat numbers.']){
+    const suggestion=finding(text,'feature','Reporting',source.text.indexOf(text))
+    assert.equal(reviewSuggestions(source,p.rows,{suggestions:[suggestion]})[0].duplicate,true)
+  }
+  const radio=draft(cases[3][1],mode)
+  const suggestion={...finding('warm sound','acceptance','Tone',radio.sources[0].text.indexOf('warm sound')),
+    flagged:true,value:'',question:'What specific audio characteristics define a warm sound for this production?'}
+  const [choice]=reviewSuggestions(radio.sources[0],radio.rows,{suggestions:[suggestion]})
+  assert.ok(choice.replaceId)
+  assert.doesNotMatch(choice.field.question,/characteristics/)
+})
 test('A future item recast as work blocks copy',()=>{
   const p=draft('Build a website. SMS can wait until phase two.',mode)
   p.edit(p.rows.find(r=>r.label==='Deferred scope').id,{kind:'deliverable',label:'Deliverable',value:'Add SMS'})

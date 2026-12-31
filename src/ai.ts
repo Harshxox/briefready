@@ -106,6 +106,24 @@ function correction(rows:Row[],link:Evidence,kind:Kind){
   if(kind==='acceptance'&&/\b(?:under|within|at most|at least|passes?|maximum|minimum)\b/i.test(link.quote))return row
 }
 
+// One model quote may join an instruction and its exclusion. Suppress a
+// generic polarity warning only when the visible confirmed spans account
+// for every word except conjunctions. Never merge or approve the two facts.
+function coveredSplit(rows:Row[],link:Evidence,source:string){
+  const end=link.start+link.quote.length
+  const spans=rows.filter(r=>r.status==='Confirmed'&&r.revision===1).flatMap(r=>
+    r.evidence.filter(e=>e.id===link.id&&e.start<end&&e.end>link.start)
+      .map(e=>({start:e.start,end:e.end,negative:r.kind==='exclusion'})))
+  if(!spans.some(e=>e.negative)||!spans.some(e=>!e.negative))return false
+  let cursor=link.start
+  const words=(a:number,b:number)=>norm(source.slice(a,b)).replace(/\b(?:and|but|however)\b/g,'').trim()
+  for(const span of spans.sort((a,b)=>a.start-b.start)){
+    if(span.start>cursor&&words(cursor,span.start))return false
+    cursor=Math.max(cursor,span.end)
+  }
+  return cursor>=end||!words(cursor,end)
+}
+
 function coveredFact(rows:Row[],link:Evidence,kind:Kind,openQuestion:boolean){
   const quote=norm(link.quote)
   return rows.some(r=>r.status==='Confirmed'&&r.evidence.some(e=>{
@@ -192,8 +210,10 @@ export function reviewSuggestions(source:Source,rows:Row[],result:unknown):Propo
       caution='An integration has not been agreed. Check the need before asking for technical details.'
       question='Should this project connect to an existing system or work independently?'
     }
-    if(/\bsonic (?:characteristics|qualities|attributes)\b/i.test(question))
+    if(/\b(?:sonic|audio|vocal|acoustic) (?:characteristics|qualities|attributes)\b/i.test(question))
       question='What should it sound like? Can you share an example?'
+    else if(/\bnotifications?\b/i.test(question)&&/\b(?:time threshold|permissible latency)\b/i.test(question))
+      question='How soon should the notification arrive?'
     else question=question.replace(/\bmaximum permissible latency\b/gi,'longest acceptable delay')
       .replace(/\btemporal constraints\b/gi,'time limits').replace(/\bfile nomenclature\b/gi,'file naming')
     const status:Status=!links.length?'Missing':flagged?'Unclear':'Confirmed'
@@ -209,7 +229,7 @@ export function reviewSuggestions(source:Source,rows:Row[],result:unknown):Propo
     if(localFollowup)question+=' '+approvalTiming
     const topic=questionTopic(question)
     const key=question?'question|'+(topic||(/notifications?/i.test(question)&&speedQuestion(question)?'notification speed':questionKey(question))):[kind,status,norm(value)].join('|')
-    const duplicate=used.has(key)||(!link&&alreadyAnswered(rows,question))||rows.some(r=>
+    const duplicate=(!!link&&!!caution&&coveredSplit(rows,link,source.text))||used.has(key)||(!link&&alreadyAnswered(rows,question))||rows.some(r=>
       (assumedConnection&&r.label==='Availability handoff')||
       (!target&&!!topic&&topic===questionTopic(r.question)&&!r.parent&&!link)||
       (!!question&&questionKey(r.question)===questionKey(question))||
