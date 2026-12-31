@@ -12,6 +12,9 @@ from backend.gemini import Gemini, MaskedRequest, MODEL, ProviderError, unique_o
 
 SITE = Path(__file__).resolve().parents[1] / "dist" / "site"
 ASSETS = {"style.css", "app.js", "app.js.LEGAL.txt", "mark.svg", "illustration.svg",
+          "inter.woff2", "newsreader.woff2", "newsreader-italic.woff2", "orbit-LICENSE.txt",
+          "portrait.webp", "orbit-m.webp", "orbit-n.webp", "orbit-h.webp",
+          *(f"avatar-{i}.jpg" for i in range(1, 8)),
           "dm-sans.woff2", "lora.woff2", "dm-sans-LICENSE.txt", "lora-LICENSE.txt"}
 ERRORS = {"quota": 429, "timeout": 504, "unavailable": 503, "invalid_output": 502, "restricted": 422}
 

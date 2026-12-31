@@ -6,29 +6,42 @@ import {PrivacyButton,PrivacyPanel,RiskNote} from './privacy.jsx'
 import {Icon,Help,Dialog} from './components.jsx'
 import {Review} from './review.jsx'
 import {model,simulated} from './gemini.jsx'
+import {OrbitHero} from '../components/ui/orbit-cards-hero.tsx'
 
-function Header({stage,help}){
+function Header({stage,help,canScrollHome=false}){
   return <header><div className="nav">
-    <div className="brand"><img src="./mark.svg" alt="" width="35" height="35"/>BriefReady</div>
+    {canScrollHome?<a href="#home" className="topLink"><Icon name="arrow" size={15}/>Back to top</a>:
+      <div className="brand">BriefReady<sup>°</sup></div>}
     <ol className="progress" aria-label="Brief progress">
       {['Request','Review','Preview'].map((label,i)=>
         <li key={label} aria-current={i===stage?'step':undefined} className={i<stage?'done':''}>
           <span>{i<stage?<Icon name="check" size={15}/>:i+1}</span>{label}
         </li>)}
     </ol>
-    <button className="textBtn help" onClick={help}><Icon name="help"/>How it works</button>
+    <button className="textBtn help" onClick={help}><Icon name="help"/>{stage?'How it works':'Editor help'}</button>
   </div></header>
 }
 
 const examples=[['Website','web'],['Weekly report','report'],['Print design','pen']]
-function Request({initial,create,back,settings,change,reopen,clear}){
+function Request({initial,create,back,settings,change,reopen,clear,help}){
   const [privacy,openPrivacy]=useState(false)
   const [manual,setManual]=useState(false)
   const [text,setText]=useState(initial)
   const [message,notify]=useState('')
   const [pending,setPending]=useState('')
+  const [showExamples,setShowExamples]=useState(false)
   const input=useRef(null)
+  const builder=useRef(null)
   const count=text.length
+  function openEditor(){
+    input.current.focus({preventScroll:true})
+    builder.current.scrollIntoView({block:'start'})
+  }
+  function chooseExample(key){
+    setShowExamples(false)
+    propose(samples[key])
+    requestAnimationFrame(()=>{if(input.current&&!document.querySelector('dialog[open]'))openEditor()})
+  }
   function enter(next) {
     setText(next)
     notify('')
@@ -58,12 +71,17 @@ function Request({initial,create,back,settings,change,reopen,clear}){
     }
     create(text,manual)
   }
-  return <main className="home">
-    <div className="hero">
-      <div><h1>Turn client requests<br/>into <em>clear briefs.</em></h1>
-        <p>See what’s confirmed, what’s unclear and what to ask next.</p>
-      </div>
-      <img src="./illustration.svg" className="heroArt" alt="" width="410" height="228"/>
+  const Heading=back?'h1':'h2'
+  return <main className="entryMain" id="home">
+    {!back&&<OrbitHero onStart={openEditor} onHelp={help} onPrivacy={()=>openPrivacy(true)}
+      onExamples={()=>setShowExamples(true)}
+      onExample={()=>text.trim()||manual?chooseExample('Website'):create(samples.Website,false)}/>}
+    <section className="builder" ref={builder} aria-label="Brief editor">
+    <Header stage={0} help={help} canScrollHome={!back}/>
+    <div className="home">
+    <div className="entryTitle">
+      <Heading>{back?'Edit your ':'Paste a '}<em>client request.</em></Heading>
+      <p>Use a message, an email or your project notes. You can edit every detail before sharing.</p>
     </div>
     <form className="request paper" onSubmit={submit}>
       <div className="requestTitle">
@@ -99,10 +117,19 @@ function Request({initial,create,back,settings,change,reopen,clear}){
       clear={back?()=>{openPrivacy(false);clear()}:null} close={()=>openPrivacy(false)}/>}
 
     {back && <button className="textBtn backReview" onClick={back}><Icon name="back"/>Return to existing brief</button>}
+    </div>
+    </section>
+    {showExamples&&<Dialog title="Choose an example" close={()=>setShowExamples(false)}>
+      <p>Pick a request to load it into the editor. Change anything before creating a brief.</p>
+      <div className="exampleList">{examples.map(([key,icon])=>
+        <button type="button" key={key} onClick={()=>chooseExample(key)}>
+          <Icon name={icon}/><span><strong>{key}</strong>{samples[key]}</span><Icon name="arrow"/>
+        </button>)}</div>
+    </Dialog>}
     {pending && <Dialog title="Replace this request?" close={()=>setPending('')}>
       <p>The current text will be replaced.</p><div className="actions">
         <button className="secondary" onClick={()=>setPending('')}>Cancel</button>
-        <button className="primary" onClick={()=>enter(pending)}>Replace text</button>
+        <button className="primary" onClick={()=>{enter(pending);requestAnimationFrame(openEditor)}}>Replace text</button>
       </div>
     </Dialog>}
   </main>
@@ -277,8 +304,9 @@ function App(){
   }
   return <>
     {simulated&&<div className="simulationNote">Local test only · Simulated Gemini replies · No Google connection</div>}
-    <Header stage={stage} help={()=>setModal({type:'help'})}/>
-    {stage===0&&<Request {...{settings,change,reopen,clear}} initial={original} create={start} back={session?()=>setStage(1):null}/>}
+    {stage!==0&&<Header stage={stage} help={()=>setModal({type:'help'})}/>}
+    {stage===0&&<Request {...{settings,change,reopen,clear}} help={()=>setModal({type:'help'})}
+      initial={original} create={start} back={session?()=>setStage(1):null}/>}
     {stage===1&&<Review {...session} back={()=>setStage(0)} newProject={()=>setModal({type:'clear'})}
       changePrivacy={change} next={()=>{setPreview(session.project.preparePreview());setStage(2)}}/>}
     {stage===2&&<Preview key={preview.id} clear={clear} mask={()=>setPreview(session.project.preparePreview(true))} project={session.project} preview={preview} back={()=>{setPreview(null);setStage(1)}}/>}

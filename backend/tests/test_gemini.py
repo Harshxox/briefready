@@ -56,7 +56,8 @@ class ReviewGateway(unittest.TestCase):
             self.assertIn("connect-src " + source, page.headers["content-security-policy"])
             self.assertIn("connect-src " + source, page.text)
             self.assertEqual(MODEL in page.text, client is self.client)
-            for path in ["/app.js", "/style.css", "/mark.svg", "/dm-sans.woff2"]:
+            for path in ["/app.js", "/style.css", "/mark.svg", "/dm-sans.woff2",
+                         "/newsreader.woff2", "/portrait.webp", "/avatar-7.jpg", "/orbit-m.webp"]:
                 asset = client.get(path)
                 self.assertEqual(asset.status_code, 200)
                 self.assertNotIn(b"synthetic-token", asset.content)

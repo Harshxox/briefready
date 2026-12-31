@@ -40,6 +40,43 @@ try {
   }})
   await doc.fonts.ready
   check('Phone layout fits the viewport',fits()&&!!one('#request'))
+  const portrait=one('.oh .man')
+  check('Orbit artwork is local and decorative',portrait.naturalWidth>0&&!!portrait.closest('[aria-hidden=true]')&&
+    portrait.src.startsWith(win.location.origin+'/editor/')&&one('.oh .spin').children.length>3)
+  if(win.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    check('Reduced motion uses a static composition',!!one('.oh.still')&&!one('.motion'))
+  }else{
+    await click('Pause animation')
+    const angle=one('.oh .spin').style.transform
+    await tick()
+    check('Pausing the scene freezes the ring',!!find('Play animation')&&one('.oh .spin').style.transform===angle)
+    await click('Play animation')
+  }
+  await click('How it works')
+  check('Help explains the workflow',!!one('dialog .stepsText'))
+  await click('Close dialog')
+  await click('Privacy')
+  check('Landing privacy opens the existing settings panel',!!one('dialog .privacyBody'))
+  await click('Close dialog')
+  await click('Examples')
+  check('Example picker shows all three sample requests',doc.querySelectorAll('.exampleList button').length===3)
+  one('.exampleList button').click()
+  await tick()
+  check('Choosing a sample opens the editor and focuses its text',!!one('#request').value&&doc.activeElement===one('#request'))
+  await input(one('#request'),'A private custom project')
+  await click('Try an example')
+  check('The hero protects unsaved text',!!find('Replace text')&&one('#request').value==='A private custom project')
+  await click('Cancel')
+  await click('Clear')
+  await click('Try an example')
+  check('The direct sample opens a real unapproved review',!!one('.original blockquote')&&!!one('.approve[aria-pressed=false]'))
+  await click('New request')
+  await click('Clear and start over')
+  for(const label of ['Open editor','Start a brief']){
+    await click(label)
+    const rect=one('#request').getBoundingClientRect()
+    check(label+' reaches a visible editor',doc.activeElement===one('#request')&&rect.top>=0&&rect.bottom<=win.innerHeight)
+  }
   await click('Create brief')
   check('Empty request prompts for text',doc.activeElement===one('#request') && one('#feedback').textContent)
   await click('Paste')

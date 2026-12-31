@@ -12,6 +12,10 @@ BriefReady turns one client request into an editable project brief, a checklist 
 
 [Phase 10.5 changes and verification](docs/phase-10-5.md) covers source checks, optional calculated totals, named pending decisions, per-task acceptance criteria, impact explanations and copying a checklist with work instructions. Run `npm.cmd run test:reliability` for the ten synthetic scenarios and regression cases.
 
+## Website design
+
+**Start a brief** focuses the request box. **Try an example** opens a sample review when the editor is empty. **Examples** lets you pick and edit one of three requests. The homepage includes a motion control and respects reduced motion. See the [design and testing notes](docs/orbit-ui.md) for the template credit, local assets and integration details.
+
 ## Try the editor
 
 Use Node 22 or later. From the repository root run the following commands. Skip the installation if the dependencies are already installed.
