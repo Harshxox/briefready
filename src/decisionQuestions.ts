@@ -64,7 +64,8 @@ export function decisionQuestions(rows:Finding[], tasks:Finding[]){
       ask('Alert routing','Where should the alert go, and who takes over if nobody responds?',93,one)
   }
 
-  const sample=tasks.find(t=>/\b(?:sample|prototype|proof|trial unit)\b/i.test(t.value))
+  const sample=tasks.find(t=>/\b(?:sample|prototype|proof|trial unit)\b/i.test(t.value)&&
+    !(/\bproof\b/i.test(t.value)&&/\b(?:artwork|labels?|print|graphic|graphics|illustrations?)\b/i.test(facts)))
   const batch=tasks.find(t=>t!==sample&&rows.some(r=>r.kind==='quantity'&&r.task===t))
   if(sample&&batch&&sample.label!=='Additional deliverable'&&!/\b(?:extra|additional|counts? (?:as|toward)|included in|part of the total)\b/i.test(facts)){
     const size=/\bsize [\w-]{1,10}\b/i.exec(sample.value)?.[0]

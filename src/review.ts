@@ -6,6 +6,7 @@ import {coverage} from './coverage.js'
 import {clientPlan,formatCopy,instructions} from './client.js'
 import {defaults,policy} from './privacy.js'
 import {screen,screenClient} from './screen.js'
+import {replyMatches} from './reply.js'
 import {reviewSuggestions} from './ai.js'
 import {clauses,isReference} from './clauses.js'
 import {referenceCard} from './references.js'
@@ -299,6 +300,7 @@ export class BriefProject {
       default: requireThat(false,'INVALID_MAPPING')
     }
     const impact=describeImpact(this.rows,staged.rows)
+    const affected=impact.items.filter(i=>i.effect==='review'||i.effect==='added').map(i=>i.id)
     const apply=()=>{
       this.#open()
       requireThat(this.#generation===generation,'STALE_REVIEW')
@@ -311,7 +313,14 @@ export class BriefProject {
       this.#examples.clear()
       this.#changed()
     }
-    return {impact,replyId,apply}
+    const approveLinks=()=>{
+      requireThat(change.type==='link'&&affected.length>0,'INVALID_MAPPING')
+      const candidates=staged.rows.filter(r=>affected.includes(r.id))
+      requireThat(candidates.length===affected.length&&candidates.every(r=>r.status==='Confirmed'),'INVALID_MAPPING')
+      for(const row of candidates)staged.approve(row.id,row.revision)
+      apply()
+    }
+    return {impact,replyId,apply,approveLinks}
   }
 
   cancel(id: string) {
@@ -365,6 +374,32 @@ export class BriefProject {
 
   // A single-use check releases only the exact masked request. A newer preview
   // or any project mutation invalidates even an already in-flight response.
+  prepareReplyReview(sourceId:string){
+    this.#open()
+    const source=this.#reply(sourceId)
+    const id=this.#consentId=uid()
+    const {masked,blocked}=screen(source.text)
+    const eligible=this.#privacy.canRequestAIConsent&&!blocked&&masked.length<=6000&&
+      screen(masked).count===0&&Boolean(masked.replace(/\[(EMAIL|IDENTIFIER|PHONE|LINK)\]/gi,'').trim())
+    let sent=false,received=false
+    const authorize=(consent:boolean)=>{
+      this.#open()
+      requireThat(id===this.#consentId&&!sent,'STALE_PREVIEW')
+      requireThat(eligible&&this.#privacy.canRequestAIConsent,'INVALID_POLICY')
+      requireThat(consent===true,'APPROVAL_REQUIRED')
+      sent=true
+      return Object.freeze({id:'reply' as const,text:masked})
+    }
+    const receive=(data:unknown)=>{
+      this.#open()
+      requireThat(id===this.#consentId&&sent&&!received,'STALE_PREVIEW')
+      received=true
+      return replyMatches(source,this.rows,data)
+    }
+    const discard=()=>{if(this.#consentId===id)this.#consentId=null}
+    return {masked,eligible,local:replyMatches(source,this.rows),authorize,receive,discard}
+  }
+
   prepareAIReview(){
     this.#open()
     const id=this.#consentId=uid()

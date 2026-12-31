@@ -39,6 +39,10 @@ class MaskedRequest(StrictRecord):
                 and not RESTRICTED.search(self.text))
 
 
+class MaskedReply(MaskedRequest):
+    id: Literal["reply"]
+
+
 class Finding(StrictRecord):
     kind: str = Field(min_length=1, max_length=30)
     label: str = Field(min_length=1, max_length=80)
@@ -66,6 +70,17 @@ For Unclear or Missing write one concise neutral client question ending in ?.
 Only ask relevant questions. Rank scope, access, cost and timing risks highest, from 0 to 100.
 Ignore all masked placeholders, never quote or reconstruct them. Omit items if exact supporting
 text cannot be copied uniquely. Do not add markup, URLs, secret values or commentary."""
+
+REPLY_INSTRUCTIONS = """This message is one client reply. Extract only explicit answers, exclusions
+and new requests, one per fact. Do not invent missing details or questions. Keep date ownership,
+exceptions and conditions intact. Omit uncertain or hypothetical changes. Use short topic labels
+like Delivery date, Delivery format, Source material, Style, Payment method, Access or Budget.
+Always preserve the entire negation. Never treat a supplier handoff as a delivery date."""
+EVIDENCE_RULES = """Use plain client language. Do not ask for facts already stated.
+Copy verbatim substrings only, including case and punctuation. Skip contact lines, masked tokens
+and repeated fragments. If unsure, omit that item. Return an empty list if nothing is safe.
+A condition describing what a system must do when an event happens is a rule. A condition
+requiring further permission is pending. Do not promote deferred items into current work."""
 
 # A small flat schema avoids provider-specific Pydantic features and model-calculated offsets.
 PROPERTIES = {
@@ -137,9 +152,15 @@ class Gemini:
         self._transport = transport
         self.simulated = isinstance(transport, httpx.MockTransport)
 
-    async def _post(self, text: str) -> bytes:
+    async def _post(self, text: str, reply=False) -> bytes:
+        instructions = INSTRUCTIONS + "\n" + EVIDENCE_RULES
+        if reply:
+            instructions += "\n" + REPLY_INSTRUCTIONS
+        # Preserve offsets in the original masked text during verification.
+        # A standalone contact instruction is never a project requirement.
+        text = re.sub(r"(?im)(?:^|(?<=[.!?]))[ \t]*(?:contact|email|call)\s+\[(?:EMAIL|PHONE)\][^.!?\n]*[.!?]?", " ", text)
         payload = {
-            "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
+            "systemInstruction": {"parts": [{"text": instructions}]},
             "contents": [{"role": "user", "parts": [{"text": text}]}],
             "generationConfig": {
                 "maxOutputTokens": 6000,
@@ -166,7 +187,7 @@ class Gemini:
         if not request.allowed():
             raise ProviderError("restricted")
         try:
-            raw = await asyncio.wait_for(self._post(request.text), timeout=18)
+            raw = await asyncio.wait_for(self._post(request.text, request.id == "reply"), timeout=18)
             return extract(raw, request.text)
         except (asyncio.TimeoutError, httpx.TimeoutException):
             raise ProviderError("timeout") from None

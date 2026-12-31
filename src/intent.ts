@@ -1,7 +1,10 @@
 // Bounded patterns for the initial request. Never infer a client decision from a question.
-export function isBusinessRule(text:string){
+export function isBusinessRule(text:string):boolean{
   const rule=/^(?:if|when)\s+([^,?]{3,160}),\s*(?:then\s+)?(.{1,100}?)\s+(?:must|shall|has to|is required to)\s+([^?]+)$/i.exec(text.trim())
-  if(!rule)return false
+  if(!rule){
+    const instruction=/^(?:if|when)\s+([^,?]{3,160}),\s*(?:then\s+)?((?:combine|skip|block|show|hide|reject|route|notify|display|assign|retain|count|record|flag|prevent|allow|ignore|send)\s+[^?]+)$/i.exec(text.trim())
+    return !!instruction&&isBusinessRule('If '+instruction[1]+', the system must '+instruction[2])
+  }
   // Approval, feasibility and optional scope still require a client answer.
   return !/\b(?:approv\w*|authori[sz]\w*|sign[ -]?off|permitted|permission|budget|funding|time (?:allows|permits)|time left|we have time|permits?|possible|feasible|needed|required|optional|maybe|might|could|pending|unless|agreed|decide to|we want|we need|we choose|available funds)\b/i.test(rule[1]!)&&
     !/\b(?:if|unless|maybe|optional|pending|might|subject to|only after approval)\b/i.test(rule[3]!)&&
@@ -58,9 +61,9 @@ export function conditionalQuestion(text:string){
 
 // A relative milestone is useful, but it supplies no calendar day or year.
 export const launchWindow=/^(?:(?:we|i) (?:need|want) (?:it|this|the (?:site|website|app)) (?:to )?(?:be )?|(?:it|this|the (?:site|website|app)) (?:must|should|needs to) (?:be )?)?(?:go[ -]?live|live|launch|launched|ready|released?|publish(?:ed)?)\s+((?:by|before|after)\s+([\p{L}][\p{L}'’ -]{1,49}))$/iu
-export const deliveryFormat=/^(?:send|deliver|submit|provide|export|supply)\s+(?:(?:it|this|the|as|in|final|a|an|print[- ]ready|high[- ]resolution|edited|the final)\s+)*(?:PDFs?|WAVs?|MP[34]s?|PNGs?|JPEGs?|JPGs?|SVGs?|DOCX?|CSV|XLSX?|PPTX?|EPUB|HTML)(?:\s+(?:files?|format|versions?|copies))?$/i
+export const deliveryFormat=/^(?:send|deliver|submit|provide|export|supply)\s+(?:(?:it|this|the|as|in|final|a|an|print[- ]ready|high[- ]resolution|edited|the final)\s+)*(?:PDFs?|WAVs?|MP[34]s?|PNGs?|JPEGs?|JPGs?|SVGs?|DOCX?|CSV|XLSX?|PPTX?|EPUB|HTML)(?:\s+(?:files?|format|versions?|copies))?(?: only)?$/i
 export const platformOrder=/^(?:launch|release|ship|start)(?: it)? (?:on|for|with) (?:android|ios|web|desktop|windows|macos)(?: first| only)?$/i
-export const deferred=/^(.{1,42}?) (?:can wait|is deferred|is for a later release)$/i
+export const deferred=/^(.{1,42}?) (?:(?:can wait|is deferred)(?: (?:until|to|for) (?:the )?(?:phase (?:two|three|\d+)|(?:next|later|future) (?:release|phase)))?|is for a later release|is for phase (?:two|three|[2-9]))$/i
 export const intake=/^(?:let|allow) (customers|clients|users|visitors|members|volunteers|guests) (?:to )?(request|order|book|reserve) (.{1,55})$/i
 export function intakeQuestion(text:string){
   const m=intake.exec(text)

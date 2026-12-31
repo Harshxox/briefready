@@ -25,6 +25,28 @@ function exact(value:unknown,keys:string[]):value is Record<string,unknown>{
 }
 const norm=(s:string)=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 
+const speedQuestion=(s:string)=>/\b(?:how (?:quickly|soon|fast)|latency|maximum delay|seconds|response time|time limit)\b/i.test(s)
+function alreadyAnswered(rows:Row[],question:string){
+  if(!question)return false
+  const facts=rows.filter(r=>r.status==='Confirmed')
+  if(/\bwho .{0,40}(?:supply|provide|share|deliver)\b/i.test(question)){
+    const subjects=/\b(?:content|material|files?|data|copy|scripts?|readings?|photos?|images?|assets?|text)\b/gi
+    const tokens=question.toLowerCase().match(subjects)??[]
+    return facts.some(r=>r.kind==='owner'&&tokens.some(t=>r.value.toLowerCase().includes(t)))
+  }
+  if(/\bwho .{0,35}(?:access|view|see)\b/i.test(question)&&/dashboard/i.test(question))
+    return facts.some(r=>/show .+only their own/i.test(r.value))
+  if(/\b(?:which|what) (?:file |delivery |output )?(?:formats?|file types?)\b/i.test(question)&&
+    !/other|additional|also|besides|apart from|source|input/i.test(question)){
+    const tasks=facts.filter(r=>r.kind==='deliverable')
+    return facts.some(r=>r.kind==='constraint'&&/\b(?:pdf|docx|wav|mp3|csv|xlsx|svg|png)\b/i.test(r.value)&&
+      (tasks.length===1||tasks.some(t=>t.id===r.parent&&/\b(?:report|guide|manual|spots?|audio|document)\b/i.exec(t.value)?.some(w=>question.toLowerCase().includes(w.toLowerCase())))))
+  }
+  if(/^(?:when is (?:the |our )?(?:first |final )?delivery due|what is the (?:delivery |project )?deadline)\?$/i.test(question))
+    return facts.filter(r=>r.kind==='deliverable').length===1&&facts.some(r=>r.label==='Delivery date')
+  return false
+}
+
 // Topic overlap is a hint only. A date for one deliverable may differ from another.
 const topics=[
   /\bfile (?:types?|formats?|extensions?)\b/i,
@@ -48,10 +70,13 @@ function alternative(rows:Row[],link:Evidence|undefined,question:string){
       if(topic&&topic===questionTopic(r.question))return true
       if(r.label==='Access rules')return /\b(?:view|see|access|allowed|read|directors|staff|permission|download|export|edit|delete|publish|waive)\b/i.test(question)
       if(r.label==='Deadline conflict'||r.label==='Timing')return /\b(?:due|dates?|timing|deadline|when|milestone)\b/i.test(question)
+      if(r.label==='Audio tone'&&/\b(?:sound|tone|voice|warm|sonic)\b/i.test(question))return true
+      if(/^Meaning of .(?:quick|fast|quickly)/i.test(r.label)&&speedQuestion(question))return true
       if(r.label==='Quantity conflict')return /\b(?:how many|count|quantity|amount|number of)\b/i.test(question)
       if(r.label==='Conditional request')return /\b(?:approv\w*|includ\w*|add|scope|want|need|later|require\w*|should|optional)\b/i.test(question)
       return r.label.startsWith('Meaning of ')&&r.evidence.some(e=>norm(question).split(' ').includes(norm(e.quote)))
     }
+    if(/^Meaning of .(?:quick|fast|quickly)/i.test(r.label)&&speedQuestion(question)&&/notification/i.test(question))return true
     if(r.label==='Access rules'&&r.status==='Unclear'&&!rows.some(x=>x!==r&&x.label==='Access rules'))
       return /\b(?:view|access|allowed|read|permission)\b/i.test(question)&&
         /\b(?:who|which roles?|which users?|which groups?)\b/i.test(question)
@@ -167,6 +192,10 @@ export function reviewSuggestions(source:Source,rows:Row[],result:unknown):Propo
       caution='An integration has not been agreed. Check the need before asking for technical details.'
       question='Should this project connect to an existing system or work independently?'
     }
+    if(/\bsonic (?:characteristics|qualities|attributes)\b/i.test(question))
+      question='What should it sound like? Can you share an example?'
+    else question=question.replace(/\bmaximum permissible latency\b/gi,'longest acceptable delay')
+      .replace(/\btemporal constraints\b/gi,'time limits').replace(/\bfile nomenclature\b/gi,'file naming')
     const status:Status=!links.length?'Missing':flagged?'Unclear':'Confirmed'
     const link=links[0]
     const target=replacement??alternative(rows,link,question)
@@ -179,8 +208,8 @@ export function reviewSuggestions(source:Source,rows:Row[],result:unknown):Propo
       !/\b(?:when|by what|deadline|date|how soon|timeframe|how long|timing)\b/i.test(question)
     if(localFollowup)question+=' '+approvalTiming
     const topic=questionTopic(question)
-    const key=question?'question|'+(topic||questionKey(question)):[kind,status,norm(value)].join('|')
-    const duplicate=used.has(key)||rows.some(r=>
+    const key=question?'question|'+(topic||(/notifications?/i.test(question)&&speedQuestion(question)?'notification speed':questionKey(question))):[kind,status,norm(value)].join('|')
+    const duplicate=used.has(key)||(!link&&alreadyAnswered(rows,question))||rows.some(r=>
       (assumedConnection&&r.label==='Availability handoff')||
       (!target&&!!topic&&topic===questionTopic(r.question)&&!r.parent&&!link)||
       (!!question&&questionKey(r.question)===questionKey(question))||
@@ -202,10 +231,10 @@ export function reviewSuggestions(source:Source,rows:Row[],result:unknown):Propo
   })
 }
 
-type RequestText=Readonly<{id:'request',text:string}>
+type RequestText=Readonly<{id:'request'|'reply',text:string}>
 export class AIError extends Error {}
 export async function requestSuggestions(payload:RequestText,signal:AbortSignal,send:typeof fetch=fetch){
-  const response=await send('/api/suggestions',{
+  const response=await send(payload.id==='reply'?'/api/reply-links':'/api/suggestions',{
     method:'POST',mode:'same-origin',credentials:'omit',redirect:'error',cache:'no-store',
     referrerPolicy:'strict-origin',signal,
     headers:{'Content-Type':'application/json','X-BriefReady-Consent':'once'},

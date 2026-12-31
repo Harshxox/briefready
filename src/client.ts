@@ -102,7 +102,7 @@ export function clientPlan(rows: Row[]) {
         label,
         value: row.ready ? (clientStatement?'“'+wording+'”':wording) :
           linked?'To be confirmed — '+row.question.trim():'To be confirmed',
-        section: !row.ready?'Pending decisions':row.kind==='exclusion'?'Exclusions':'Agreed work'
+        section: !row.ready?'Pending decisions':row.kind==='exclusion'||row.label==='Deferred scope'?'Exclusions':'Agreed work'
       }
     }),
     checklist: [...tasks.values()],

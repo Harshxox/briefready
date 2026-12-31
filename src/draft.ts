@@ -1,3 +1,4 @@
+import {screen} from './screen.js'
 import {BriefProject} from './review.js'
 import type {Evidence,Kind} from './model.js'
 import type {Privacy} from './privacy.js'
@@ -69,7 +70,24 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     }
     // Contact instructions are visible in the original, never a checklist item.
     if(/^(?:please )?(?:send|direct|forward|route) (?:any |all )?(?:questions|queries|enquiries|inquiries|feedback) to\b/i.test(body))continue
+    if(/^(?:contact|email|call)\s+/i.test(body)&&screen(body).count)continue
     const excludedHeading=/^(out of scope|not included|exclusion)/.test(heading)
+    if(!excludedHeading&&!quote.endsWith('?')){
+      if(intent.deferred.test(body)){
+        add('Deferred scope','scope',body,refs)
+        continue
+      }
+      if(/^(?:release|deliver|send)\b.+\b(?:working |business )?(?:days|weeks|hours) after .+\b(?:approve|accept|sign off)\b/i.test(body)&&!L.tentative.test(body)){
+        const targets=tasks.filter(t=>!/\b(?:proof|sample|prototype)\b/i.test(t.value))
+        add('Delivery date','date',body,refs,'',0,targets.length===1?targets[0]:undefined)
+        hasDeadline=true
+        continue
+      }
+      if(/\b(?:warm|friendly|natural) (?:sound|tone|voice)\b/i.test(body)&&!L.exclusion.test(body)&&!L.tentative.test(body)){
+        add('Audio tone','acceptance','',refs,'What should the voice sound like? Can you share an example?',76)
+        continue
+      }
+    }
     const testHeading=/^(?:acceptance|success) criteria/.test(heading)
     const polarity=body.replace(/\b(?:no later than|no earlier than|no more than|no fewer than|no less than|not more than|not less than|not only|(?:must not|should not|cannot|not) exceed(?:ing)?)\b/gi,'')
     const conditional=L.tentative.test(polarity)||(!original.directRequest&&
@@ -201,10 +219,6 @@ export function draft(text: string, settings?: Privacy): BriefProject {
       add('Launch window','constraint',window[1]!,refs)
       continue
     }
-    if(intent.deferred.test(body)){
-      add('Deferred scope','scope',body,refs)
-      continue
-    }
     const taskText=clean(subject)
     const implicit=!!date&&/^(?:the )?(?:final |finished |completed )?(?:[\p{L}-]+ ){0,3}(?:drawings?|plans?|files?|documents?|reports?|artwork|posters?|designs?|mockups?|wireframes?|illustrations?|manuals?|guides?|translations?|renders?|proofs?|videos?|photographs?|photos?|deliverables?) (?:are |is )?due\b/iu.test(body)&&
       !/^(?:the )?(?:first |initial |pilot )/i.test(body)
@@ -216,7 +230,7 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     const assignedWork=/^you (?:must|will|shall|need to) /i.test(body)&&L.action.test(taskText)
     if(!assignedWork&&(L.handoff.test(body)||L.assigned.test(body))){
       const own=L.handoff.test(body)
-      if(/\b(?:suppl|provid|send|courier|mail|dispatch|shar|upload|give|furnish)/i.test(body))clientInputs=true
+      if(/\b(?:suppl|provid|send|courier|mail|dispatch|shar|upload|give|furnish|deliver)/i.test(body))clientInputs=true
       if(date&&L.uncertainDate(date[0])){
         add('Responsibility timing','owner','',refs,'Which date applies to this responsibility?',84)
         continue
@@ -279,8 +293,11 @@ export function draft(text: string, settings?: Privacy): BriefProject {
       if(!isTask)continue
     }
     if(!onlyDate){
-      if(tasks.length===1&&intent.deliveryFormat.test(core)){
-        task=tasks[0]
+      const outputs=intent.deliveryFormat.test(core)?tasks.filter(t=>/\b(?:wav|mp3)\b/i.test(core)
+        ?/\b(?:audio|spots?|podcasts?|recordings?|songs?|tracks?)\b/i.test(t.value)
+        :/\b(?:reports?|manuals?|guides?|documents?|handbooks?|papers?|translations?)\b/i.test(t.value)):[]
+      if((tasks.length===1||outputs.length===1)&&intent.deliveryFormat.test(core)){
+        task=outputs[0]??tasks[0]
         add('Constraint','constraint',core,refs,'',0,task)
       }else if(intent.platformOrder.test(core)){
         task=tasks.length===1?tasks[0]:undefined
@@ -438,7 +455,7 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     else gap('Delivery date','date',travel.test(work)?'When do you need the proposed itinerary?':'When is the first delivery due?',80)
   }
   else if(liveTasks.length>1&&deadlines.some(d=>d.item.task)&&deadlines.every(d=>d.item.task)){
-    for(const t of liveTasks)if(t.label!=='Separate quote'&&!deadlines.some(d=>d.item.task===t)){
+    for(const t of liveTasks)if(t.label!=='Separate quote'&&!reviewed.some(d=>d.kind==='date'&&d.task===t)){
       const name=t.value.replace(L.action,'').trim().replace(/^(?:an?|the) /i,'').replace(/\bper [\p{L}-]+$/iu,'').trim()
         .replace(/^[A-Z](?=[a-z])/,letter=>letter.toLowerCase())
       const shoot=/^photograph\b/i.test(t.value)
@@ -477,9 +494,9 @@ export function draft(text: string, settings?: Privacy): BriefProject {
   // Associate output-specific gaps with their task so cancellation retires them.
   for(const task of liveTasks){
     const workItem=task.value
-    const output=workItem+' '+outputRules
+    const output=workItem+' '+outputRules+' '+reviewed.filter(i=>!i.flagged&&i.kind==='constraint'&&i.task===task).map(i=>i.value).join(' ')
     if(/\bdashboards?\b/i.test(workItem)&&
-      !/\b(?:view|access|read|open|see|roles?|permissions?|public|private|restricted)\b/i.test(output+' '+accessRules))
+      !/\b(?:view|access|read|open|see|roles?|permissions?|public|private|restricted|only their own)\b/i.test(output+' '+accessRules))
       gap('Dashboard access','constraint','Who should be able to view the dashboard?',88,task)
     const document=/\b(?:reports?|guides?|manuals?|manuscripts?|handbooks?|translations?|white papers?)\b/i.exec(workItem)
     if(document

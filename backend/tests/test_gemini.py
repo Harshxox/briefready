@@ -29,6 +29,19 @@ class ReviewGateway(unittest.TestCase):
         self.response = httpx.Response(200, json=completion([finding()]))
         self.client = self.gateway()
 
+    def test_reply_route_is_scoped_and_requires_separate_consent(self):
+        body = dict(id="reply", text=TEXT)
+        path = "/api/reply-links"
+        for url, data, headers in [(PATH, body, HEADERS), (path, dict(body, id="request"), HEADERS),
+                                   (path, body, {}), (path, dict(body, notes="private"), HEADERS)]:
+            self.assertGreaterEqual(self.client.post(url, json=data, headers=headers).status_code, 400)
+        self.assertEqual(len(self.calls), 0)
+        result = self.client.post(path, json=body, headers=HEADERS)
+        self.assertEqual(result.status_code, 200)
+        payload = json.loads(self.calls[0].content)
+        self.assertIn("one client reply", payload["systemInstruction"]["parts"][0]["text"])
+        self.assertEqual(payload["contents"][0]["parts"], [{"text": TEXT}])
+
     def gateway(self, url=BASE, origin=""):
         def capture(request):
             self.calls.append(request)

@@ -32,10 +32,14 @@ Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd
 1. Paste a message or select **Weekly report**, then **Create brief**.
 2. Select a quote to highlight its source. Use the pencil to correct a field, edit a question or select exact evidence. Check each item before approving it. **Review all** shows all pending confirmations together.
 3. Use **Clarify scope** or **Explore** on a decision to compare an assumption privately, inspect two interpretations and save an optional question. Use **References** to record examples or ask the client for one.
-4. Use **Add client reply** and **Link decisions** to attach a selected phrase to an answer. Open **Decision map** to see the exact evidence and related details. Preview a replacement, withdrawal or cancellation before applying it.
+4. Use **Add client reply → Add & match** for local suggestions. Inspect each quote and target, then select the changes to approve. **Link decisions** still works for manual selection. Open **Decision map** to see the exact evidence and related details. Preview a replacement, withdrawal or cancellation before applying it.
 5. Select **Preview & copy**. Before any work is approved, **Approve questions** lets you copy available questions separately. Approve a task and its linked quantities to release work. Check the outgoing text, choose **Approve preview** and copy the brief, checklist or questions. **Copy with instructions** adds approved details and a reminder about any pending decisions. If clipboard access is blocked, select the text and copy manually.
 
 Use **Privacy settings** to switch modes or start manually. Confidential is the default. Only an explicit save on a trusted device keeps an eligible draft across sessions. Refreshing or closing the tab clears the current session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
+
+## Phase 11.1 reply review
+
+With the FastAPI server configured, Internal or Public mode on a personal device also offers **Analyse reply with Gemini** before editing matches. Check the masked reply and consent once. The server receives that reply alone. The browser matches evidence to existing decisions, with separate approval for client copy. See [tests and limits](docs/phase-11-1.md).
 
 ## Optional Gemini review
 

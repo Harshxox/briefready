@@ -28,7 +28,7 @@ function ConsentCheck({project,close}){
   useEffect(()=>check.discard,[check])
   return <Dialog title="Masked request preview" close={close}>
     <div className="privacyBody">
-      <p>Only the original request is eligible for a future AI review. Replies, private notes, references and approvals stay out.</p>
+      <p>AI review sends only the masked request or individual reply you preview and consent to. Private notes, references and approvals stay out.</p>
       <section className="policyBlock">
         <h3>Proposed request text</h3>
         <pre className="maskedText">{check.masked}</pre>

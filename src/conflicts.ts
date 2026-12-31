@@ -1,3 +1,4 @@
+import {deferred} from './intent.js'
 import {relationshipWarnings} from './relationships.js'
 import {days,quantity,when,measurementIssue,limitConflicts,countKey} from './checks.js'
 import { action, handoff, assigned, date, bareDate } from './language.js'
@@ -76,6 +77,8 @@ export function scopeWarnings(rows:Row[],sources:Source[]=[]){
       if(key.length>1)exclusions.set(key,row)
     }
     const quotes=row.evidence.map(e=>e.quote)
+    if(row.kind==='deliverable'&&quotes.length&&quotes.every(q=>deferred.test(q.trim().replace(/[.!?]+$/,''))))
+      warn('This deliverable only has evidence for a future phase. Confirm current scope before copying.',row)
     const dates=days(row.value)
     if(dates.length&&!dates.every(d=>quotes.some(q=>days(q).includes(d))))
       warn('A calendar date is missing from the linked evidence.',row)

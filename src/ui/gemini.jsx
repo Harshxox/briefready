@@ -9,14 +9,14 @@ const config=document.querySelector('meta[name="briefready-model"]')
 export const model=config?.content
 export const simulated=config?.dataset.simulation==='true'
 const recipient=simulated?'the local test server':'Google Gemini'
-const issues={
+export const issues={
   consent:'Consent could not be verified. Reopen the preview and check the address.',
   offline:'Gemini is unavailable. Check the server configuration or continue locally.',
   quota:'The request limit was reached. Wait before trying again.',
   timeout:'Gemini took too long to respond. No automatic retry was made.',
   restricted:'The service flagged this request. Check the original for sensitive information.',
   size:'The masked request is too long. Shorten the original or continue locally.',
-  invalid:'The response failed the format or source checks. No suggestions were imported.',
+  invalid:'The response failed the format or source checks. No suggestions were imported. Review individual passages locally or start another review with fresh consent.',
   stale:'The brief changed while the review was open. Start a fresh review.'
 }
 
@@ -48,7 +48,7 @@ function Suggestions({batch,save}){
 }
 
 export function GeminiReview({project,close,added}){
-  const [check]=useState(()=>project.prepareAIReview())
+  const [check,resetCheck]=useState(()=>project.prepareAIReview())
   const [consent,agree]=useState(false)
   const [batch,show]=useState(null)
   const [error,fail]=useState('')
@@ -107,6 +107,9 @@ export function GeminiReview({project,close,added}){
             </>}
         </>}
     </div>
+    {error==='invalid'&&<button className="secondary" onClick={()=>{
+      discard();agree(false);resetCheck(project.prepareAIReview());fail('')
+    }}>Preview again with fresh consent</button>}
     <div className="actions"><button className="secondary" onClick={cancel}>
       {busy?'Stop waiting':batch?'Discard suggestions':'Continue locally'}</button></div>
   </Dialog>

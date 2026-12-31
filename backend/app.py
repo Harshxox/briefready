@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from backend.boundary import RequestBoundary
-from backend.gemini import Gemini, MaskedRequest, MODEL, ProviderError, unique_object
+from backend.gemini import Gemini, MaskedRequest, MaskedReply, MODEL, ProviderError, unique_object
 
 SITE = Path(__file__).resolve().parents[1] / "dist" / "site"
 ASSETS = {"style.css", "app.js", "app.js.LEGAL.txt", "mark.svg", "illustration.svg",
@@ -50,6 +50,7 @@ def create_app(provider=None, public_origin=""):
     def health():
         return {"status": "ok", "service": "BriefReady", "external_processing": provider is not None}
 
+    @app.post("/api/reply-links")
     @app.post("/api/suggestions")
     async def suggestions(request: Request):
         if provider is None:
@@ -60,7 +61,8 @@ def create_app(provider=None, public_origin=""):
             return error("invalid_request", 415)
         try:
             raw = json.loads((await request.body()).decode("utf-8"), object_pairs_hook=unique_object)
-            approved = MaskedRequest.model_validate(raw)
+            schema = MaskedReply if request.url.path == "/api/reply-links" else MaskedRequest
+            approved = schema.model_validate(raw)
             if not approved.allowed():
                 return error("restricted", 422)
         except (ValueError, TypeError, RecursionError):

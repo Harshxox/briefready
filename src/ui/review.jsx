@@ -5,6 +5,7 @@ import {scenarioFor} from '../clarify.js'
 import {kinds} from '../index.js'
 import {DecisionMap,ReplyLinks,Removal} from './trace.jsx'
 import {PrivacyButton,PrivacyPanel,RiskNote} from './privacy.jsx'
+import {ReplyReview} from './reply.jsx'
 import {GeminiReview,model} from './gemini.jsx'
 import {sourceName} from '../trace.js'
 import {editForm,saveForm,selectEvidence,titles,reviewHint,isConflict} from '../workflow.js'
@@ -414,6 +415,7 @@ export function Review({project,manual,restored,back,newProject,next,changePriva
                 {linked.map(r=><button key={r.id} className="quote" onClick={()=>edit(r)}>{r.label}</button>)}
               </div>}
               <div className="traceActions">
+                <button className="textBtn accent" onClick={()=>open({type:'match',source})}>Suggest links</button>
                 <button className="textBtn accent" onClick={()=>open({type:'link',source})}>Link decisions</button>
                 <button className="textBtn" onClick={()=>open({type:'replace',source})}>Replace</button>
                 <button className="textBtn danger" onClick={()=>open({type:'withdraw',source})}>Withdraw</button>
@@ -534,16 +536,23 @@ export function Review({project,manual,restored,back,newProject,next,changePriva
     {(dialog?.type==='link'||dialog?.type==='replace')&&<ReplyLinks {...{project,close,onApplied}} source={dialog.source}
       replace={dialog.type==='replace'}/>}
     {(dialog?.type==='remove'||dialog?.type==='withdraw')&&<Removal {...{project,close,onApplied}} source={dialog.source} row={dialog.row}/>}
+    {dialog?.type==='match'&&<ReplyReview project={project} source={dialog.source} close={close} saved={savedQuestion}
+      manual={()=>open({type:'link',source:dialog.source})}/>}
     {dialog?.type==='reply'&&<Dialog title="Add a client reply" close={close}>
-      <p>Paste the client’s exact words. Choose Link decisions afterwards to attach the exact words to a field.</p>
+      <p>Paste the client’s exact words. Review suggested links locally or save the reply for later. Gemini is optional and needs separate permission.</p>
       <textarea className="manualText" value={reply} aria-label="Client reply" onChange={e=>setReply(e.target.value)}/>
       {reply.length<=6000&&<RiskNote text={reply}/>}
       {reply.length>6000&&<p role="alert" className="notice">Use up to 6,000 characters.</p>}
       <div className="actions"><button className="secondary" onClick={close}>Cancel</button>
-        <button className="primary" disabled={!reply.trim()||reply.length>6000} onClick={()=>{
+        <button className="secondary" disabled={!reply.trim()||reply.length>6000} onClick={()=>{
           project.addReply(reply);setReply('');changed()
           notify('Reply saved. Choose Link decisions to use it as evidence.')
-        }}>Add reply</button></div>
+        }}>Add reply</button>
+        <button className="primary" disabled={!reply.trim()||reply.length>6000} onClick={()=>{
+          const id=project.addReply(reply)
+          setReply('');changed()
+          open({type:'match',source:project.sources.find(s=>s.id===id)})
+        }}>Add &amp; match</button></div>
     </Dialog>}
   </main>
 }
