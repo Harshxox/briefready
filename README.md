@@ -4,6 +4,12 @@ Upright · CodePulse 48
 
 BriefReady turns one client request into an editable project brief, a checklist of agreed work and up to three clarification questions. The React editor and TypeScript review model run in your browser.
 
+## Review and reliability
+
+[Phase 10.6 usability and retest](docs/phase-10-6.md) covers inline corrections, quantity approval, questions-first sharing, the two checklist copies and five simulated reviewer sessions.
+
+[Phase 10.5 changes and verification](docs/phase-10-5.md) covers source checks, optional calculated totals, named pending decisions, per-task acceptance criteria, impact explanations and copying a checklist with work instructions. Run `npm.cmd run test:reliability` for the ten synthetic scenarios and regression cases.
+
 ## Try the editor
 
 Use Node 22 or later. From the repository root run the following commands. Skip the installation if the dependencies are already installed.
@@ -19,7 +25,7 @@ Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd
 2. Select a quote to highlight its source. Use the pencil to correct a field, edit a question or select exact evidence. Check each item before approving it. **Review all** shows all pending confirmations together.
 3. Use **Clarify scope** or **Explore** on a decision to compare an assumption privately, inspect two interpretations and save an optional question. Use **References** to record examples or ask the client for one.
 4. Use **Add client reply** and **Link decisions** to attach a selected phrase to an answer. Open **Decision map** to see the exact evidence and related details. Preview a replacement, withdrawal or cancellation before applying it.
-5. Select **Preview & copy**. Check the actual outgoing text and choose **Approve preview**. Copy any of the three sections. If clipboard access is blocked, select the text and copy manually.
+5. Select **Preview & copy**. Before any work is approved, **Approve questions** lets you copy available questions separately. Approve a task and its linked quantities to release work. Check the outgoing text, choose **Approve preview** and copy the brief, checklist or questions. **Copy with instructions** adds approved details and a reminder about any pending decisions. If clipboard access is blocked, select the text and copy manually.
 
 Use **Privacy settings** to switch modes or start manually. Confidential is the default. Only an explicit save on a trusted device keeps an eligible draft across sessions. Refreshing or closing the tab clears the current session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
 
@@ -27,7 +33,17 @@ Use **Privacy settings** to switch modes or start manually. Confidential is the 
 
 The local editor works independently. To try the same review flow with fixed fictional results, run `npm.cmd run test:review` and follow the [Phase 7 test steps](docs/phase-7.md). This starts a five-minute simulation on port 4179.
 
-For live suggestions, install the Python dependencies listed below and run `npm.cmd run dev:ai` in an interactive terminal. Enter a Gemini API key at the hidden prompt. Open [the FastAPI editor](http://127.0.0.1:8000/), create a brief, then choose **Privacy settings → Internal → Review with Gemini**. Review the masked text before deciding whether to send it. Anyone who has a key can also use the server environment variable `GEMINI_API_KEY`. Keep keys out of browser code, commits, screenshots and chat.
+For live suggestions, install the Python dependencies listed below and run `npm.cmd run dev:ai`. The launcher reads `GEMINI_API_KEY` from the shell first, then the Git-ignored `.env` file in the project root. If no key is configured it offers a hidden prompt in interactive terminals. To save a key locally, put `GEMINI_API_KEY=your-key-here` in that file and restart the launcher. Keep the file private. Configure a separate server secret for hosting.
+
+Open [the FastAPI editor](http://127.0.0.1:8000/), create a brief, then choose **Privacy settings → Internal → Review with Gemini**. Review the masked text before deciding whether to send it. Keep keys out of browser code, commits, screenshots and chat.
+
+## Phase 10 review checks
+
+Run `npm.cmd run test:phase10` to reproduce the five new cases and consistency checks without using API quota. The [test guide](docs/phase-10.md) includes the exact fictional messages, live Gemini observations and a manual test for editing an unsupported date. Review warnings link back to the affected items. Only problems in the approved output block preview approval.
+
+## Complex client requests
+
+Use `npm.cmd run test:phase9` for the offline regression checks. The [Phase 9 verification guide](docs/phase-9.md) includes five fictional messages, expected results, the live Gemini run and remaining limits. Review any proposed change of type before selecting it. Returning to the original text is especially important for conditional work, responsibilities and exclusions.
 
 ## What works today
 
@@ -59,6 +75,8 @@ The check command compiles the strict TypeScript project, bundles the React view
 
 Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser diagnostics. The local fixture closes after three minutes. It contains only fictional test data. For the health endpoint run `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --no-access-log`.
 
+Run `npm run evaluate` for the local Phase 8 report on ten labelled requests and twenty boundary cases. Run `npm run compare` to check the comparison inputs offline. See the [evaluation guide](docs/phase-8.md) for recorded results, limitations, a manual walkthrough and the separate opt-in model comparison.
+
 ## Project map
 
 | Location | Responsibility |
@@ -68,6 +86,7 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | scripts/ | Static build and local preview server |
 | src/draft.ts | Local analysis, gaps, task links and sample requests |
 | src/clauses.ts and src/language.ts | Source offsets, list context, wording, quantities and dates |
+| src/coverage.ts and src/relationships.ts | Source coverage, task links, group totals and optional calculations |
 | src/conflicts.ts | Compare access, scope, quantities, budgets and deadlines within one request |
 | src/clarify.ts and src/compare.ts | Local scenarios, alternatives, impact, open questions and private comparisons |
 | src/references.ts | Private reference cards and proposed questions |
@@ -78,10 +97,11 @@ Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser di
 | src/vault.ts | Opt-in IndexedDB save, validation, expiry and deletion |
 | src/ai.ts and src/ui/gemini.jsx | Consent, response checks, duplicate detection and selective import |
 | backend/ | Same-origin editor, health, request limits, Gemini extraction and Pydantic checks |
+| evaluation/ | Fictional inputs, local scoring and optional blind comparison |
 | tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Phase 6 privacy and security checks](docs/phase-6.md), [Phase 7 Gemini verification](docs/phase-7.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Phase 6 privacy and security checks](docs/phase-6.md), [Phase 7 Gemini verification](docs/phase-7.md), [Phase 8 evaluation](docs/phase-8.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
 
 ## Contributions
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, privacy controls, draft storage, backend safeguards, optional Gemini review, React interface, tests and documentation under Harshdeep's direction. Role allocations describe planned work.
+Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, privacy controls, draft storage, backend safeguards, optional Gemini review, React interface, fictional evaluation cases, scoring, blind comparison tools, tests and documentation under Harshdeep's direction. Role allocations describe planned work.

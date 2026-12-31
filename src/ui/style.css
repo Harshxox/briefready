@@ -58,6 +58,10 @@ main{margin:auto;width:min(100% - 80px,1010px)}
 .request textarea::placeholder{color:#88899c;opacity:1}
 .underInput{font-size:13px;min-height:34px;color:#76768a;gap:12px}
 #feedback{margin-right:auto;color:#99451e}
+.shortcut{color:var(--dim)}
+.srOnly{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (max-width:680px),(pointer:coarse){.shortcut{display:none}}
+@media (prefers-reduced-motion:reduce){button,.paper.request{transition:none}}
 #count{white-space:nowrap;font-variant-numeric:tabular-nums}
 button.small{font-size:13px}
 .requestActions{border-top:1px solid var(--line);padding-top:21px;margin-top:12px;flex-wrap:wrap}
@@ -74,6 +78,15 @@ button.backReview{display:flex;margin:15px auto}
 .workspaceTitle{margin:18px 0 29px;flex-wrap:wrap}
 .workspaceTitle h1{font-size:clamp(36px,4vw,48px)}
 .workspaceTitle p{margin-top:9px}
+.workspaceTitle.reviewHeading{margin-bottom:16px}
+.reviewHeading>div:first-child{flex:1 1 420px}
+.nextActions,.endActions,.reviewProgress{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.nextActions button,.endActions button{min-height:46px}
+.reviewProgress{gap:12px;padding:12px 0;border-top:1px solid var(--line);margin-bottom:14px;font-size:14px}
+.reviewProgress progress{width:116px;height:8px;border:0;border-radius:8px;overflow:hidden;accent-color:var(--mint);background:#e4e2ee}
+.reviewProgress progress::-webkit-progress-bar{background:#e4e2ee}
+.reviewProgress progress::-webkit-progress-value{background:var(--mint);border-radius:8px}
+.reviewProgress button{margin-left:auto}
 .back{color:var(--dim)}
 .reviewColumns,.previewColumns{display:grid;grid-template-columns:minmax(0,36fr) minmax(0,64fr);gap:26px;align-items:start}
 .reviewColumns aside,.sticky{position:sticky;top:16px;max-height:calc(100vh - 26px);overflow:auto;scrollbar-width:thin;padding:2px}
@@ -84,6 +97,17 @@ button.backReview{display:flex;margin:15px auto}
 .original blockquote{margin:14px 0;font-size:16px;color:#404058;max-height:clamp(150px,27vh,320px);overflow:auto}
 mark{background:#ffe386;color:var(--ink);border-radius:3px}
 .reply{border-top:1px solid var(--line);padding-top:13px;font-size:14px}
+.coverage,.workNotes,.mathCheck,.handoff{margin-top:16px;padding:12px 14px;border-radius:12px;background:#f6f5fc;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.coverageAlert{background:#fff5df;color:#613f0c}
+.coverage>div,.workNotes p+p{border-top:1px solid var(--line);margin-top:9px;padding-top:9px}
+.coverage .asLink{font-weight:600;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.workNotes summary,.handoff summary{cursor:pointer;font-weight:650;color:var(--accent)}
+.workNotes p,.mathCheck p,.coverage p,.handoff p{margin:6px 0;font-size:13px}
+.mathCheck .checkLine{margin:10px 0 0;align-items:baseline;font-weight:600}
+.whyRanked{display:block;color:#58566f;font-size:13px;margin:4px 0 15px}
+.checklistActions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.checklistActions button{white-space:normal;max-width:100%;min-height:42px}
+.checklistActions button:last-child{color:var(--accent);border-color:#b5a5fa}
 .summary hr{border:0;border-top:1px solid var(--line);margin:20px 0}
 .summary :is(ul,ol){font-size:14px;line-height:1.5;color:#37354e}
 .summary ol{padding-left:22px}
@@ -116,6 +140,12 @@ mark{background:#ffe386;color:var(--ink);border-radius:3px}
 .dot{width:9px;height:9px;border-radius:9px;background:var(--state)}
 .count{font-size:13px;background:#ffffffbc;border:1px solid #0001;border-radius:7px;min-width:23px;text-align:center;padding:2px}
 .item{padding:14px 22px 18px;border-top:1px solid var(--line)}
+.linkedItem{box-shadow:inset 3px 0 #c7bdfb}
+.group .linkedItem{margin-left:20px;background:#fcfbff}
+.itemName,.itemName h3,.linked span,.batch>div{min-width:0}
+.item .rowHead{flex-wrap:wrap}
+.item .rowTools{margin-left:auto}
+.rankedQuestions button.asLink{scroll-margin:48px}
 .itemName{display:flex;align-items:center;gap:6px}
 .value{font-size:16px}
 .itemTools:has(>*){margin-top:12px;align-items:center}
@@ -129,6 +159,11 @@ mark{background:#ffe386;color:var(--ink);border-radius:3px}
 .endActions{display:flex;justify-content:flex-end}
 
 .previewColumns{grid-template-columns:minmax(0,2fr) minmax(280px,1fr)}
+.previewColumns .sticky{grid-column:2;grid-row:1}
+.previewText{grid-column:1;grid-row:1}
+.release{border-color:#d6cff8}
+.release .recover{margin-top:12px;width:100%}
+.copyHint{font-size:14px;margin-top:4px}
 .previewText section{padding:20px 26px 23px}
 .previewText section+section{border-top:1px solid var(--line)}
 .previewText pre{font:inherit;line-height:1.8;margin-top:13px;color:#37354e}
@@ -148,6 +183,20 @@ dialog p{font-size:15px}
 .notice{padding:12px 15px;color:#794813;background:#fff6e3;border-radius:10px;font-size:14px;line-height:1.5}
 .batch>div,.evidenceInput,.editor details{font-size:14px;border-radius:12px;background:#f7f6fc;padding:14px;margin-top:14px}
 .batch blockquote{color:#616078;border-left:3px solid #baa8ff;padding-left:12px;margin-top:8px}
+.batch .linkedItem{margin-left:15px}
+.batch .batchValue{color:var(--ink);font-size:16px}
+.batch .rowHead{flex-wrap:wrap;gap:4px}
+.batch .rowHead button{padding:0 7px}
+.batchActions{position:sticky;bottom:-22px;background:white;border-top:1px solid var(--line);padding:12px 0 16px;margin:12px 0 -22px}
+.batch form,.batch button,.batch textarea{scroll-margin-block:85px}
+.inlineEdit label{display:block;font-weight:600}
+.inlineEdit textarea{display:block;width:100%;min-height:94px;border:1px solid #b3a8e5;border-radius:9px;padding:10px;line-height:1.5;font-weight:450;font-size:16px;resize:vertical;margin:6px 0}
+.inlineEdit .actions{margin-top:10px}
+.batchActions:has(button:disabled){position:static}
+.linked button.useQuote,.inlineEdit button.useQuote{display:flex;text-align:left}
+.pendingExample{margin-top:10px;font-size:14px;padding:12px;background:var(--tint);border-radius:9px}
+.pendingExample p{margin:4px 0;color:var(--ink);overflow-wrap:anywhere}
+.pendingExample small{color:var(--dim);font-size:13px}
 .editor label,.editor legend{display:block;font-size:14px;font-weight:630;margin-top:15px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:13px}
 .two label{margin:0;min-width:0}
@@ -167,6 +216,9 @@ dialog p{font-size:15px}
 .editor details summary{cursor:pointer;font-weight:600}
 .editor details svg{margin-right:6px}
 .editor .notice{margin-top:14px}
+.consistency{margin-bottom:16px;overflow-wrap:anywhere}
+.consistency div{margin-top:8px}
+.consistency .asLink{max-width:100%;font-size:inherit;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
 .actions .remove{margin-right:auto}
 .checkLine{font-size:14px;display:flex;gap:9px;align-items:start;line-height:1.5}
 .checkLine input{width:16px;height:16px;accent-color:var(--accent);margin:2px 0 0;flex:none}
@@ -221,13 +273,26 @@ dialog p{font-size:15px}
   .previewColumns .sticky{order:-1}
   .groups,.previewText{width:100%}
   .summary{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}
-  .summary h2:nth-of-type(2){grid-column:2;grid-row:1}
+  .summary>div{min-width:0}
   .summary hr{display:none}
   .summary .subtle{grid-column:1/-1;margin:0}
   .workspaceTitle{margin:12px 0 20px}
   .panel p{margin-top:7px}
 }
 @media(max-width:680px){
+  .nextActions,.groups .endActions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  .nextActions button,.groups .endActions button{padding:10px 6px;min-height:46px;gap:5px;font-size:14px;width:100%}
+  .groups .endActions{flex-wrap:wrap}
+  .nextActions button:only-child,.groups .endActions button:only-child{grid-column:1/-1}
+  .checklistActions button{width:100%}
+  .reviewProgress{gap:6px 10px;margin-bottom:8px}
+  .reviewProgress progress{width:60px}
+  .workspace .icon,.workspace .approve,.workspace .copy,.workspace .filters button,.workspace .textBtn,.workspace .quote,dialog .icon,dialog .textBtn{min-height:42px}
+  .workspace button.icon,dialog button.icon{width:42px}
+  .workspace .quote{align-items:center}
+  .group .linkedItem,.batch .linkedItem{margin-left:8px}
+  .batchActions{bottom:-18px;margin-bottom:-18px}
+  .previewText .rowHead,.groupHead .rowHead{flex-wrap:wrap}
   .filters{display:grid;grid-template-columns:repeat(4,auto);gap:4px}
   .filters button{padding:6px 3px;gap:4px;font-size:12px}
   .filters span{font-size:12px}
@@ -281,10 +346,20 @@ dialog p{font-size:15px}
   .pill{padding:8px 10px}
 }
 @media(max-width:375px){
+  .nextActions button svg,.endActions button svg{display:none}
+  .reviewProgress progress{width:42px}
+  .reviewProgress button{font-size:13px}
   .filters button{flex-direction:column;gap:2px}
   .progress li+li:before{width:6px}
   .progress li{font-size:12px}
   button.help{font-size:12px}
   .two{grid-template-columns:1fr}
   .pill{padding:7px}
+}
+@media(max-width:350px){
+  .filters{grid-template-columns:repeat(2,1fr)}
+  .filters button{flex-direction:row;gap:5px}
+  .requestTitle label{font-size:15px}
+  .previewText .rowHead,.groupHead .rowHead,.draftTitle{flex-wrap:wrap}
+  .rowHead.itemTools{flex-wrap:wrap}
 }

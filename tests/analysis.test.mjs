@@ -59,7 +59,10 @@ test('Quantities wait for approval of both the count and the work',()=>{
   assert.deepEqual(clientView(p.rows).checklist,['Design two posters'])
   assert.ok(!JSON.stringify(clientView(p.rows)).includes('Monday'))
   p.unapprove(count.id,count.revision)
-  assert.deepEqual(clientView(p.rows).checklist,['Design posters'])
+  // Unchecking a known quantity must not turn a counted task into open-ended work.
+  assert.deepEqual(clientView(p.rows).checklist,[])
+  assert.equal(field(p,'Deliverable').reviewed,true)
+  assert.equal(field(p,'Deliverable').ready,false)
   p.edit(task.id,{value:'A revised poster'})
   assert.ok(!field(p,'Quantity').reviewed)
 })

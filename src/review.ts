@@ -1,6 +1,9 @@
 import {classify,kinds,matchEvidence,requireThat,textAllowed} from './model.js'
 import type {ClientCopy,Decision,Evidence,Row,Source,Suggestion} from './model.js'
-import {clientView,formatCopy} from './client.js'
+import {scopeWarnings} from './conflicts.js'
+import {calculations} from './relationships.js'
+import {coverage} from './coverage.js'
+import {clientPlan,formatCopy,instructions} from './client.js'
 import {defaults,policy} from './privacy.js'
 import {screen,screenClient} from './screen.js'
 import {reviewSuggestions} from './ai.js'
@@ -36,8 +39,9 @@ export class BriefProject {
   #privacy = policy(defaults)
   #closed = false
   #generation = 0
+  #includedCalculations=new Set<string>()
   #preview: {id:string, approved:boolean, client:ClientCopy, sensitive:boolean, blocked:boolean,
-    text:ReturnType<typeof formatCopy>} | null = null
+    text:ReturnType<typeof formatCopy>&{handoff:string}} | null = null
   #consentId:string|null=null
   readonly #aiFields=new Set<string>()
 
@@ -47,7 +51,7 @@ export class BriefProject {
   }
 
   #open() { requireThat(!this.#closed,'CLOSED') }
-  #changed() { this.#preview = null; this.#consentId=null; this.#generation++ }
+  #changed() { this.#includedCalculations.clear(); this.#preview = null; this.#consentId=null; this.#generation++ }
 
   #field(id: string): Decision {
     this.#open()
@@ -156,8 +160,51 @@ export class BriefProject {
 
   get rows() {
     this.#open()
-    return [...this.#fields.values()].filter(f=>!f.cancelled).map(f=>this.#row(f))
+    const rows=[...this.#fields.values()].filter(f=>!f.cancelled).map(f=>this.#row(f))
+    // A split count is part of the task sentence. Hold that task and its
+    // dependent details together without erasing any individual approvals.
+    const waitingForCount=new Set(rows.flatMap(r=>r.kind==='quantity'&&r.parent&&
+      r.status==='Confirmed'&&!r.reviewed?[r.parent]:[]))
+    for(const row of rows){
+      if(waitingForCount.has(row.id)||(row.parent&&waitingForCount.has(row.parent)))row.ready=false
+    }
+    // Resolve only untouched automatic prompts. Keep them in memory in case a
+    // correction is withdrawn. A handoff or eligibility date is not delivery.
+    const outputs=rows.filter(r=>r.kind==='deliverable'&&r.status==='Confirmed')
+    const hasWork=outputs.length>0
+    const covered=new Set(outputs.flatMap(r=>r.evidence.map(key)))
+    const resolvedDates=new Set(rows.filter(r=>r.kind==='date'&&r.status==='Confirmed'&&
+      !/^(?:feature date|responsibility timing|eligibility)/i.test(r.label)).map(r=>r.parent))
+    return rows.filter(r=>{
+      if(r.revision!==1||this.#aiFields.has(r.id))return true
+      if(r.status==='Unclear'&&r.label==='Scope to review'&&r.question==='What should the final deliverable include?'
+          &&r.evidence.length===1&&covered.has(key(r.evidence[0]!)))return false
+      if(r.status!=='Missing')return true
+      if(r.label==='Deliverable'&&r.kind==='deliverable'&&r.question==='What exactly should we deliver?')return !hasWork
+      if(r.label!=='Delivery date'||r.kind!=='date')return true
+      if(!r.parent&&r.question==='When is the first delivery due?')return !resolvedDates.size
+      return !r.parent||!r.question.startsWith('When is “')||!resolvedDates.has(r.parent)
+    })
   }
+
+  get coverage(){this.#open();return coverage(this.#sources.get('request')!.text,this.rows)}
+
+  get calculations(){
+    const rows=this.rows
+    if(scopeWarnings(rows.filter(r=>r.ready)).issues.length)return []
+    return calculations(rows).map(c=>({...c,included:this.#includedCalculations.has(c.id)}))
+  }
+
+  includeCalculation(id:string,include:boolean){
+    requireThat(typeof include==='boolean'&&this.calculations.some(c=>c.id===id),'INVALID_FIELD')
+    const next=new Set(this.#includedCalculations)
+    if(include)next.add(id)
+    else next.delete(id)
+    this.#changed()
+    this.#includedCalculations=next
+  }
+
+  get warnings(){return scopeWarnings(this.rows,this.sources)}
 
   get sources() { this.#open(); return [...this.#sources.values()] }
 
@@ -347,9 +394,21 @@ export class BriefProject {
         const pending=indices.map(i=>{
           const choice=choices[i]
           requireThat(Number.isInteger(i)&&choice&&!choice.duplicate,'INVALID_FIELD')
+          if(choice.replaceId){
+            const original=this.#field(choice.replaceId)
+            if(choice.previousKind){
+              requireThat(original.kind===choice.previousKind&&original.revision===1&&
+                !this.#row(original).reviewed,'STALE_PREVIEW')
+              return this.#validate({...choice.field,links:original.links},original.id,original.revision+1)
+            }
+            requireThat(this.#row(original).status!=='Confirmed','STALE_PREVIEW')
+            return this.#validate({...original,question:choice.field.question},original.id,original.revision+1)
+          }
           return this.#validate(choice.field,uid(),1)
         })
+        requireThat(new Set(pending.map(f=>f.id)).size===pending.length,'INVALID_FIELD')
         for(const field of pending){
+          this.#approved.delete(field.id)
           this.#fields.set(field.id,field)
           this.#aiFields.add(field.id)
         }
@@ -363,18 +422,33 @@ export class BriefProject {
 
   preparePreview(mask=false) {
     requireThat(typeof mask==='boolean','INVALID_POLICY')
-    const result=screenClient(clientView(this.rows),mask)
-    const text=formatCopy(result.client)
+    const {client,details}=clientPlan(this.rows)
+    for(const calc of this.calculations){
+      if(!calc.included)continue
+      details.push(client.brief.length)
+      client.brief.push({label:'Reviewed calculation',value:calc.value,section:'Agreed work'})
+    }
+    const result=screenClient(client,mask)
+    const text={...formatCopy(result.client),handoff:''}
+    const notes=instructions(result.client,details)
+    if(notes.length){
+      const pending=result.client.brief.filter(entry=>entry.section==='Pending decisions').length
+      const caution=pending?['',pending+(pending===1?' decision is':' decisions are')+
+        ' still pending. Check the project brief before starting work.']:[]
+      text.handoff=[text.checklist,'','Work instructions',...notes,...caution].join('\n')
+    }
     // Formatting can join a sensitive label and a value on the same line.
     const categories=new Set(result.screened)
     let blocked=result.blocked
-    for(const key of ['brief','questions','checklist'] as const){
+    for(const key of ['brief','questions','checklist','handoff'] as const){
       const check=screen(text[key])
       check.kinds.forEach(k=>categories.add(k))
       if(mask)text[key]=check.masked
       if((mask?screen(text[key]):check).blocked)blocked=true
     }
-    const snapshot={...result,id:uid(),approved:false,text,blocked,screened:[...categories],
+    const problems=[...new Set(scopeWarnings(this.rows.filter(r=>r.ready)).issues.map(i=>i.message))]
+    const conflicting=problems.length>0
+    const snapshot={...result,id:uid(),approved:false,text,blocked:blocked||conflicting,conflicting,problems,screened:[...categories],
       sensitive:!mask&&categories.size>0}
     this.#preview=snapshot
     return structuredClone(snapshot)
@@ -392,10 +466,12 @@ export class BriefProject {
     preview.approved=true
   }
 
-  copyText(id:string, section:keyof ClientCopy): string {
+  copyText(id:string, section:keyof ClientCopy|'handoff'): string {
     const snapshot=this.#current(id)
     requireThat(snapshot.approved,'APPROVAL_REQUIRED')
-    requireThat(['brief','checklist','questions'].includes(section),'INVALID_FIELD')
+    requireThat(['brief','checklist','questions','handoff'].includes(section),'INVALID_FIELD')
+    // A question-only approval cannot unlock an empty brief, even via download.
+    if(section!=='questions')requireThat(snapshot.client.checklist.length>0,'APPROVAL_REQUIRED')
     return snapshot.text[section]
   }
 

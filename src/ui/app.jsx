@@ -71,12 +71,13 @@ function Request({initial,create,back,settings,change,reopen,clear}){
         <button type="button" className="paste" onClick={paste}><Icon name="paste" size={16}/>Paste</button>
       </div>
       <textarea id="request" ref={input} spellCheck={false} autoComplete="off" value={text}
+        aria-keyshortcuts="Control+Enter Meta+Enter"
         placeholder="Paste your client’s email, message or project notes here…"
         onChange={e=>{setText(e.target.value);notify('')}} aria-describedby="feedback count"
         aria-invalid={count>6000||!!message&&!text.trim()}
-        onKeyDown={e=>{if(e.key==='Enter' && (e.ctrlKey || e.metaKey))submit(e)}}/>
+        onKeyDown={e=>{if(e.key==='Enter' && !e.nativeEvent.isComposing && (e.ctrlKey || e.metaKey))submit(e)}}/>
       <div className="underInput">
-        <span id="feedback" role="status">{message}</span>
+        <span id="feedback" role="status">{message||<span className="shortcut">Ctrl / ⌘ + Enter to create a brief</span>}</span>
         {count>0 && <button type="button" className="textBtn small" onClick={()=>enter('')}>Clear</button>}
         <span id="count" className={count>6000?'danger':''}>{count.toLocaleString('en-US')} / 6,000</span>
       </div>
@@ -126,8 +127,20 @@ function Preview({project,preview,back,mask,clear}){
       try{link.click()}finally{setTimeout(()=>URL.revokeObjectURL(address),1000)}
     }catch{setError('Download unavailable. Return to review and check the preview.')}
   }
-  const held=project.rows.filter(r=>r.status==='Confirmed'&&!r.ready).length
-  const parts=[['brief','Project brief','file'],['checklist','Deliverables checklist','list'],['questions','Client questions','chat']]
+  const rows=project.rows
+  const held=rows.filter(r=>r.status==='Confirmed'&&!r.reviewed).length
+  const waitingForCount=rows.some(r=>r.kind==='deliverable'&&r.reviewed&&!r.ready)
+  const hasWork=!!text.checklist
+  const hasQuestions=!!text.questions
+  const heading=preview.blocked?'Review needed':!hasWork?
+    (approved?'Questions ready to copy':waitingForCount?'Check the quantity':'No approved deliverables'):
+    !approved?'Check before copying':held?'Reviewed items ready':'Ready to copy'
+  const parts=[
+    ['brief','Project brief','file',hasWork?'Approved work, exclusions and pending decisions.':'Approve a task and its linked quantities to unlock the brief.'],
+    ['checklist','Deliverables checklist','list',text.handoff?'Copy tasks only, or include approved dates, restrictions and checks.':'Approved tasks only.'],
+    ['questions','Client questions','chat','Up to three questions. Your notes and priority reasons stay private.']
+  ]
+  if(!hasWork&&hasQuestions)parts.unshift(parts.pop())
   function approve(){
     try{project.approvePreview(preview.id,checked);setApproved(true)}
     catch{setError('Review the flagged text or return to your brief for a fresh preview.')}
@@ -144,41 +157,70 @@ function Preview({project,preview,back,mask,clear}){
       <button className="textBtn danger" onClick={clear}>Clear session</button>
     </div>
     <div className="workspaceTitle"><div><h1>Client <em>preview</em></h1>
-      <p>Only the text below is shared when you copy a section.</p></div>
+      <p>Read the exact text your client will receive. Each section copies separately.</p></div>
     </div>
     <div className="previewColumns">
-      <div className="paper previewText">
-        {parts.map(([key,title,icon])=><section key={key}>
-          <div className="rowHead">
-            <h2><Icon name={icon} size={20}/>{title}</h2>
-            <button className="secondary copy" aria-label={'Copy '+title.toLowerCase()} disabled={!approved||!text[key]||busy}
-              onClick={()=>copy(key,title)}><Icon name={result?.key===key&&result.copied?'check':'copy'} size={16}/>
-              {result?.key===key && result.copied?'Copied':'Copy'}</button>
-          </div>
-          {text[key]?<pre>{text[key]}</pre>:<p className="muted">{key==='checklist'?'Approve a confirmed deliverable to add it here.':'No open questions.'}</p>}
-        </section>)}
-      </div>
       <aside className="sticky">
         <section className="paper panel release">
-          <h2><Icon name="shield"/>{approved?'Ready to copy':'Check before copying'}</h2>
-          {held>0 && <p className="notice">{held} confirmed {held===1?'item needs':'items need'} approval. Until then, the brief says “To be confirmed”.</p>}
+          <h2 aria-live="polite"><Icon name="shield"/>{heading}</h2>
+          {preview.conflicting&&<p className="notice" role="alert">{preview.problems.join(' ')} Go back to review and correct or reopen the flagged decisions before copying.</p>}
+          {waitingForCount&&<p>Approve the linked quantity in Review to include the whole task.</p>}
+          {!hasWork&&!waitingForCount&&<p>Approve a deliverable to copy or download the brief.{hasQuestions?' You can send questions first.':''}</p>}
+          {held>0&&<p className="notice">{held} confirmed {held===1?'item needs':'items need'} approval. These stay pending.</p>}
+          {project.coverage.issues.length>0&&<p className="notice">Check the flagged passages against the original request.</p>}
+          {(!hasWork||waitingForCount)&&<button className="secondary recover" onClick={back}><Icon name="back" size={16}/>Review decisions</button>}
           {preview.screened.length>0&&<div className="shareRisk">
             <p className="notice">{preview.masked?'Masked in this copy':'Detected'} · {preview.screened.join(', ')}.
-              {preview.blocked&&' Mask this text or edit the draft before approving.'}</p>
+              {preview.blocked&&!preview.conflicting&&' Mask this text or edit the draft before approving.'}</p>
             {!preview.masked&&<button className="secondary" onClick={mask}>Mask sensitive text</button>}
           </div>}
-          {!approved?<><p>Review the wording and check that private details are left out.</p>
+          {(hasWork||hasQuestions)&&(!approved?<><p id="approvalReason">{hasWork?
+            'You approved the work. Check the final wording and privacy before unlocking Copy.':
+            'Check the questions for private details. Approval unlocks only the questions.'}</p>
             {preview.sensitive&&!preview.blocked&&<label className="notice checkLine">
               <input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>
               I checked the possible contact details, links or sensitive text in this preview.
             </label>}
-            <button className="primary" disabled={preview.blocked||(preview.sensitive&&!checked)} onClick={approve}><Icon name="check"/>Approve preview</button></>
-            :<p>Choose Copy beside the section you need. Editing the draft requires a fresh approval.</p>}
-          {approved&&project.privacy.canDownload&&<button className="secondary download" onClick={download}>Download reviewed text</button>}
+            <button className="primary" aria-describedby="approvalReason" disabled={preview.blocked||(preview.sensitive&&!checked)} onClick={approve}>
+              <Icon name="check"/>{hasWork?'Approve preview':'Approve questions'}
+            </button></>:<p>Choose Copy beside the text you need. Edits require a new approval.</p>)}
+          {approved&&hasWork&&project.privacy.canDownload&&<button className="secondary download" onClick={download}>Download reviewed text</button>}
           {project.privacy.device==='shared'&&<p className="notice">This is a shared device. Copied text may remain on the clipboard.</p>}
           <div role="status">{error||(result?.copied?result.title+' copied.':'')}</div>
         </section>
       </aside>
+      <div className="paper previewText">
+        {parts.map(([key,title,icon,description])=><section key={key}>
+          <div className="rowHead">
+            <h2><Icon name={icon} size={20}/>{title}</h2>
+            {key==='checklist'&&text.handoff?null:<button className="secondary copy" aria-label={'Copy '+title.toLowerCase()} aria-describedby={key+'-help'}
+              disabled={!approved||!text[key]||busy||(!hasWork&&key!=='questions')}
+              onClick={()=>copy(key,title)}><Icon name={result?.key===key&&result.copied?'check':'copy'} size={16}/>
+              {result?.key===key && result.copied?'Copied':'Copy'}</button>}
+          </div>
+          <p id={key+'-help'} className="copyHint">{description}</p>
+          {key==='brief'&&!hasWork?<details className="workNotes"><summary>View draft decisions</summary><pre>{text.brief}</pre></details>:
+            text[key]?<pre>{text[key]}</pre>:<p className="muted">{key==='checklist'?'Approve a task and its linked quantities to add it here.':'No open questions.'}</p>}
+          {key==='checklist'&&text.handoff&&<>
+            <details className="handoff">
+              <summary>Checklist with work instructions</summary>
+              <pre>{text.handoff}</pre>
+            </details>
+            {preview.client.brief.some(item=>item.section==='Pending decisions')&&
+              <p className="copyHint">Instructions include a reminder about pending decisions. Questions copy separately.</p>}
+            <div className="checklistActions">
+              <button className="secondary copy" aria-label="Copy deliverables checklist" aria-describedby="checklist-help"
+                disabled={!approved||busy} onClick={()=>copy(key,title)}>
+                <Icon name="copy" size={16}/>{result?.key===key&&result.copied?'Tasks copied':'Copy tasks only'}
+              </button>
+              <button className="secondary copy" aria-label="Copy with instructions" aria-describedby="checklist-help"
+                disabled={!approved||busy} onClick={()=>copy('handoff','Checklist with work instructions')}>
+                <Icon name="copy" size={16}/>{result?.key==='handoff'&&result.copied?'Copied with instructions':'Copy with instructions'}
+              </button>
+            </div>
+          </>}
+        </section>)}
+      </div>
     </div>
     {result && !result.copied && <Dialog title={'Copy '+result.title.toLowerCase()} close={()=>setResult(null)}>
       <p>Clipboard access is unavailable. Select the text and press Ctrl+C, ⌘C or use Copy on your device.</p>

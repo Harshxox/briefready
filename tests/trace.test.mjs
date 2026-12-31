@@ -54,6 +54,7 @@ test('One reply links distinct exact phrases across emoji, repeated words and Wi
 
 test('Bad picks, repeated targets, approval injection and partial replacement never mutate the draft',()=>{
   const p=weekly(),due=field(p,'Delivery date'),r=p.addReply('Friday'),m=answer(due,'Friday')
+  approve(p,field(p,'Deliverable'))
   const before=[p.sources,p.rows],id=preview(p)
   for(const mappings of [[],[m,m],[{...m,approved:true}],[{...m,mode:'approve'}]])
     assert.throws(()=>link(p,r,...mappings),{code:'INVALID_MAPPING'})

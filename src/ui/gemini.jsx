@@ -25,8 +25,8 @@ function Suggestions({batch,save}){
   const available=batch.choices.filter(c=>!c.duplicate).length
   return <>
     <p className="localLine"><Icon name="shield" size={16}/>{available} to review · {batch.choices.length-available} already covered</p>
-    <p>Check the actor, task, date and exclusions against each quote. Selected items enter your draft without approval. Existing decisions stay in place.</p>
-    {batch.choices.map(({field,duplicate,caution,status,related},i)=>
+    <p>Check the actor, task, date and exclusions against each quote. Selected items enter your draft without approval. Type changes replace the original decision only if selected. Check each changed decision again before copying.</p>
+    {batch.choices.map(({field,duplicate,caution,status,related,replaceId,previousKind,localFollowup},i)=>
       <label className={'aiChoice'+(duplicate?' duplicate':'')} key={i}>
         <input type="checkbox" disabled={duplicate} checked={picked.includes(i)}
           onChange={e=>setPicked(e.target.checked?[...picked,i]:picked.filter(n=>n!==i))}/>
@@ -34,14 +34,16 @@ function Suggestions({batch,save}){
           <strong>{field.label}</strong>
           <small>{titles[field.kind]} · {status}{duplicate?' · Already covered':''}</small>
           {field.links.length>0?<q>{field.links[0].quote}</q>:<small>No source quote · Open question only</small>}
-          {caution&&<span className="danger">{caution}</span>}
-          {field.question&&<span>{field.question}</span>}
-          {related&&<small className="aiRelated">This may overlap with <q>{related}</q></small>}
+          {previousKind&&<small className="aiRelated">Change {titles[previousKind]} → {titles[field.kind]}. Keep the original quote and review again.</small>}
+          {caution&&(!duplicate||!field.links.length)&&<span className="danger">{caution}</span>}
+          {field.question&&(!duplicate||!caution)&&<span>{field.question}</span>}
+          {localFollowup&&!duplicate&&<small>BriefReady kept the question about approval timing.</small>}
+          {related&&<small className="aiRelated">{replaceId?'Use instead of':'This may overlap with'} <q>{related}</q></small>}
         </span>
       </label>)}
     {!available&&<p>No new decisions to add. Your local brief is unchanged.</p>}
     {available>0&&<button className="primary" disabled={!picked.length}
-      onClick={()=>save(picked)}>Add selected to draft ({picked.length})</button>}
+      onClick={()=>save(picked)}>{picked.some(i=>batch.choices[i].replaceId)?'Apply selected changes':'Add selected to draft'} ({picked.length})</button>}
   </>
 }
 

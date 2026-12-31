@@ -1,3 +1,4 @@
+import {competingClaims,claimQuestion,intakeQuestion} from './intent.js'
 import type {Row} from './model.js'
 import {requireThat,textAllowed} from './model.js'
 import type {BriefProject} from './review.js'
@@ -13,6 +14,100 @@ export function scenarioFor(row:Row){
   const text=row.evidence.map(e=>e.quote).join(' ')
   const topic=(name:string)=>label===name
   const open=status!=='Confirmed'
+  if(topic('Shoot date'))
+    return scenario(label,row.priority,'Access to the location may be limited.',
+      'Schedule one visit.','Arrange separate visits as locations become available.',
+      'The shoot needs an access window that leaves time for editing before delivery.',row.question)
+  if(topic('Group overlap'))
+    return scenario(label,row.priority,'One person belongs to two groups.',
+      'Count each person once with both needs.','Use two distinct groups if nobody overlaps.',
+      'Adding both counts could double-count people or miss a combined need.',row.question)
+  if(topic('Destination')||topic('Departure city'))
+    return scenario(label,row.priority,'Two routes fit the trip length.',
+      'Start with a single destination.','Plan several stops on an agreed route.',
+      topic('Destination')?'The route determines travel time and cost.':'A different starting point changes transfers and the budget.',row.question)
+  if(topic('Travel dates')||topic('Room allocation'))
+    return scenario(label,row.priority,'The group needs rooms during a busy period.',
+      'Keep the dates and adjust accommodation.','Check alternative dates before reserving.',
+      topic('Travel dates')?'Availability depends on the travel dates.':'Sharing arrangements change room counts and the price per person.',row.question)
+  if(topic('Service location')||topic('Service time'))
+    return scenario(label,row.priority,'The food is ready but the venue cannot accept delivery.',
+      'Arrange a collection window.','Agree on delivery and setup at the venue.',
+      topic('Service time')?'Preparation and transport depend on serving time.':'The venue changes transport costs and setup time.',row.question)
+  if(topic('Lesson length'))
+    return scenario(label,row.priority,'A lesson takes longer than one session.',
+      'Shorten it to the agreed length.','Keep the detail and review the running time.',
+      'Lesson length changes how much content the team needs to produce.',row.question)
+  if(topic('Image format')||topic('Delivery format'))
+    return scenario(label,row.priority,'The final file is difficult to use in the intended system.',
+      'Supply an editable source file.','Supply a finished export for the target device.',
+      'The target format determines export settings and what the client can edit.',row.question)
+  if(topic('Offline conflicts'))
+    return scenario(label,row.priority,'Two devices reconnect with different entries for the same record.',
+      'Use a client-approved rule to merge the entries.','Hold both entries for review.',
+      'Counting both can change balances or create duplicate work.',row.question)
+  if(topic('Paused alerts'))
+    return scenario(label,row.priority,'A problem starts during a pause and continues after it ends.',
+      'Notify as soon as the pause ends.','Restart the waiting period.',
+      'A restart could delay a warning. Immediate alerts could include old events.',row.question)
+  if(topic('Language coverage'))
+    return scenario(label,row.priority,'The source and the intended audience use different languages.',
+      'Keep each item in its original language.','Provide translations for specified audiences.',
+      'Translation changes the people, time and checks needed.',row.question)
+  if(topic('Approval owner'))
+    return scenario(label,row.priority,'A team member agrees, but the final approver has not responded.',
+      'Wait for the named approver.','Ask an authorised delegate to decide.',
+      'Starting without the right approval may cause rework.',row.question)
+  if(topic('Measurement conflict'))
+    return scenario(label,row.priority,'The minimum and maximum limits leave no valid result.',
+      'One value needs correction.','The limits apply under different conditions.',
+      'There is no single test that can satisfy both limits.',row.question)
+  if(topic('Deadline conflict'))
+    return scenario(label,row.priority,'Two delivery dates are quoted for one output.',
+      'One date replaces the other.','They describe separate milestones.',
+      'The answer decides which date the team can commit to.',row.question)
+  if(topic('Access rules')&&/\b(?:download|export|edit|delete|waive|approve|publish)\b/i.test(text))
+    return scenario(label,row.priority,'A person outside the named group requests the same permission.',
+      'Limit the action to the named group.','Allow a wider group to perform it.',
+      'An incorrect permission may expose data or allow unauthorised changes.',row.question)
+  if(topic('Update latency')||topic('Interrupted sequence')||topic('Alert routing'))
+    return scenario(label,row.priority,'A reading arrives late or the stream stops.',
+      'Wait for the next valid reading.','Indicate the interruption and notify someone.',
+      'Delay and reset rules determine when an alert is triggered.',row.question)
+  if(topic('Simultaneous requests')||topic('Hold overlap')||topic('Availability handoff'))
+    return scenario(label,row.priority,'An item is held in one place while another person tries to reserve it.',
+      'Keep the first hold until it expires.','Check availability again before confirming.',
+      'Disagreeing availability can lead to double reservations.',row.question)
+  if(topic('Duplicate matching')||topic('Changes during migration')||topic('Downtime target')||
+    label==='Business rule'&&/\b(?:same .+twice|duplicate)\b/i.test(text))
+    return scenario('Migration checks',96,'Two exports disagree about the same record.',
+      'Resolve the difference using an agreed rule.','Set it aside for manual review.',
+      'The wrong version can overwrite a valid change.',open?row.question:'How do we identify matching records and resolve a tie?')
+  if(topic('Sample count')||topic('Fit criteria')||topic('Completion window')||topic('Sign-off responsibility'))
+    return scenario('Sample approval',93,'The client asks for changes to a sample.',
+      'Revise the same piece.','Supply another piece for approval.',
+      'Extra samples or late approval can change the final quantity and schedule.',
+      open?row.question:'What starts the completion window if the sample needs changes?')
+  if(topic('Data handling')||topic('Access requirement')||topic('Restricted handoff')||topic('Public format'))
+    return scenario('Data handling',95,'An output contains details that only some people may see.',
+      'Release a reduced public version.','Restrict delivery to authorised recipients.',
+      'Both content and recipient access need checking.',open?row.question:'How will we verify the public and restricted outputs before delivery?')
+  if(topic('Release condition'))
+    return scenario('Release condition',91,'The planned release arrives before sign-off.',
+      'Wait for sign-off.','Ask for a revised publication date.',
+      'A sign-off requirement can move the release date.','When is sign-off expected and how should we handle delays?')
+  if(topic('Pending claims')||label==='Business rule'&&competingClaims.test(text))
+    return scenario('Pending claims',94,'Two applicants are waiting for the same place.',
+      'Hold both requests until the reviewer chooses.','Show a provisional place and keep the other applicant waiting.',
+      'A provisional place can be mistaken for a confirmed assignment.',topic('Pending claims')?row.question:claimQuestion(text))
+  if(topic('Editing limits'))
+    return scenario('Editing limits',97,'The full recording still exceeds the time limit.',
+      'Keep the full wording and ask to extend the limit.','Ask for approval before cutting spoken words.',
+      'Removing speech can change the meaning of a quote.',row.question)
+  if(topic('Request method')||kind==='feature'&&intakeQuestion(row.value))
+    return scenario('Request method',95,'A customer is ready to submit a request.',
+      'Use a preferred contact channel.','Collect required details in a form.',
+      'A form may require validation and storage.',topic('Request method')?row.question:intakeQuestion(row.value))
   if(topic('Audience access')||label==='Access rules'||(/\b(?:access|permission|can view|may read|may see)\b/i.test(text)&&kind!=='exclusion'))
     return scenario('Audience access',100,'People in two different roles request the same information.',
       'Both groups see the same copy.','One group gets a limited view or a summary.',
@@ -25,11 +120,20 @@ export function scenarioFor(row:Row){
       'Leave it out of this delivery.','Quote it separately if the scope changes.',
       'An unpriced addition can change the cost and deadline.',
       label==='Scope conflict'?row.question:'If this item is requested later, should we decline it or quote it separately?')
+  if(label==='Conditional request'&&/\b(?:maybe|optionally|perhaps|possibly)\b/i.test(text)&&!/\bapprov/i.test(text))
+    return scenario('Optional work',85,'The first delivery is ready without this extra.',
+      'Leave the extra for a later decision.','Include it now after confirming the change.',
+      'Optional work affects scope and delivery time.',row.question)
+  if(label==='Conditional request'&&!/\b(?:approv\w*|sign[ -]?off|authori[sz]\w*)\b/i.test(text))
+    return scenario('Conditional scope',85,'The stated condition has not been met.',
+      'Keep the work pending.','Ask for a revised decision.',
+      'Treating a condition as agreed work may add an unintended commitment.',row.question)
   if(topic('Approval condition')||label==='Conditional request')
     return scenario('Approval condition',89,'Approval has not arrived by the deadline.',
       'Deliver the agreed work without this part.','Wait for approval before handing over.',
       'Waiting could delay the rest of the delivery.',
-      'Who can approve this item, and what should happen if approval is late?')
+      label==='Conditional request'&&/^(?:Has|Have) /.test(row.question)?row.question:
+        'Who can approve this item, and what should happen if approval is late?')
   if(/reference|source to review/i.test(label))
     return scenario('Reference preference',65,'An example shows more than the request describes.',
       'Borrow only the appearance.','Reproduce selected behaviour too.',

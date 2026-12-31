@@ -104,7 +104,7 @@ export function saveForm(project:BriefProject, form:EditorForm, original?:Row) {
   return id
 }
 
-export async function copyReviewed(project:BriefProject,previewId:string,part:'brief'|'questions'|'checklist',
+export async function copyReviewed(project:BriefProject,previewId:string,part:'brief'|'questions'|'checklist'|'handoff',
   clipboard?:Pick<Clipboard,'writeText'>) {
   const text=project.copyText(previewId,part)
   requireThat(text.trim(),'INVALID_FIELD')

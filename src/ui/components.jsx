@@ -1,4 +1,4 @@
-import React, {useEffect,useRef} from 'react'
+import React, {useLayoutEffect,useRef} from 'react'
 
 const lines={
   tree:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4m-6 4v-4h12v4',
@@ -32,7 +32,8 @@ export function Icon({name,size=18}){
 
 export function Dialog({title,close,children}){
   const ref=useRef(null)
-  useEffect(()=>{
+  // Close while the dialog is still attached so native focus can return to its trigger.
+  useLayoutEffect(()=>{
     const dialog=ref.current
     dialog.showModal()
     return ()=>dialog.close()
@@ -52,7 +53,7 @@ export function Help({close}){
       <p><strong>2. Check the evidence</strong>Select a quote to see its exact source. Correct any mistakes with the pencil. Approve each supported item to include it. You can leave questions open.</p>
       <p><strong>3. Check assumptions</strong>Open Clarify scope to compare a private note with a quote, explore alternatives and draft a question. Use References to record preferences separately. Only the three highest-priority open questions reach the preview.</p>
       <p><strong>4. Track changes</strong>Add a client reply and choose Link decisions. Check the Decision map to see the sources for each item. Preview the effect of replacing a reply, withdrawing it or cancelling a deliverable.</p>
-      <p><strong>5. Preview and copy</strong>Read the exact client text, then approve the preview. Copy the brief, checklist or questions separately. Edits require a fresh preview.</p>
+      <p><strong>5. Preview and copy</strong>Approve at least one deliverable to unlock the brief and checklist. You can send questions first. Check the final wording and privacy, then approve the preview. Edits require a fresh check.</p>
       <p><strong>Privacy settings</strong>Choose manual review or a trusted device for local storage. On an AI-enabled server, Internal and Public modes offer an optional Gemini review. Check the exact masked text before sending and verify all suggestions yourself.</p>
       <p className="notice">Refreshing or closing the page clears the current session. Saved drafts, downloads and clipboard content can remain on the device.</p>
       <div className="actions"><button className="primary" onClick={close}>Got it <Icon name="check"/></button></div>

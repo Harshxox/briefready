@@ -1,16 +1,16 @@
-"""Desktop development launcher. Nothing is written to an environment file."""
-import os
+"""Desktop development launcher. Read local credentials only at startup."""
 import sys
 from getpass import getpass
 
 import uvicorn
 
 from backend.app import create_app
+from backend.credentials import gemini_key
 from backend.gemini import Gemini
 
 
 def main():
-    secret = os.environ.get("GEMINI_API_KEY", "").strip()
+    secret = gemini_key()
     if not secret and sys.stdin.isatty():
         secret = getpass("Gemini API key (hidden, Enter for local mode): ").strip()
     provider = Gemini(secret) if secret else None
