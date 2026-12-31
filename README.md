@@ -6,6 +6,8 @@ BriefReady turns one client request into an editable project brief, a checklist 
 
 ## Review and reliability
 
+[Phase 10.7 parsing and mobile review](docs/phase-10-7.md) covers conversational requests, mixed scope, known approvers, shared deadlines and five new browser walkthroughs using fictional requests.
+
 [Phase 10.6 usability and retest](docs/phase-10-6.md) covers inline corrections, quantity approval, questions-first sharing, the two checklist copies and five simulated reviewer sessions.
 
 [Phase 10.5 changes and verification](docs/phase-10-5.md) covers source checks, optional calculated totals, named pending decisions, per-task acceptance criteria, impact explanations and copying a checklist with work instructions. Run `npm.cmd run test:reliability` for the ten synthetic scenarios and regression cases.

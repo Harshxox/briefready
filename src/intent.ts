@@ -11,14 +11,40 @@ export function isBusinessRule(text:string){
 export const competingClaims=/\b(?:same|last|single)\s+(?:shift|slot|appointment|seat|place|reservation)\b/i
 export function claimQuestion(text:string){
   const item=competingClaims.exec(text)?.[0].split(/\s+/).at(-1)?.toLowerCase()??'slot'
-  const reviewer=/\b(?:a |the )?(coordinator|manager|supervisor|reviewer|admin) must (?:choose|decide|select)\b/i.exec(text)?.[1]??'reviewer'
+  const reviewer=/\b(?:a |the )?(coordinator|manager|supervisor|reviewer|admin|dispatcher) must (?:choose|decide|select)\b/i.exec(text)?.[1]??'reviewer'
   return 'What should both applicants see while the '+reviewer+' decides who gets the '+item+'?'
 }
 
 export const approvalTiming='If approval is pending, when can we expect a decision?'
+// Convert the speaker in a client message to the addressee in the outgoing question.
+// Ask about approval status without assuming it has been granted.
+function approvalQuestion(subject:string,actor:string,verb?:string){
+  const name=actor.trim().replace(/^(?:we|i|me|us)$/i,'you').replace(/^(?:our|my)\s+/i,'your ')
+  const plural=/^(?:you|they)$/i.test(name)||/\b(?:and|both)\b/i.test(name)||
+    (verb?/^(?:approve|sign)\b/i.test(verb):/s$/i.test(name)&&!/(?:ss|us)$/i.test(name))
+  return (plural?'Have ':'Has ')+name+' approved '+subject+'? '+approvalTiming
+}
+
+export function namedApproval(text:string){
+  const leading=/^(?:only )?(?:if|once|when)\s+([^,]{2,70}),\s*(.+)$/i.exec(text)
+  const normalized=leading?leading[2]+' if '+leading[1]:
+    text.replace(/,?\s+(?:but\s+)?only\s+if\b/i,' if').replace(/,\s+if\b/i,' if')
+  const request=/^(?:please )?(?:add|include|use|enable|provide|offer|create|design|build|deliver|prepare|produce|print|publish)\s+([\p{L}\d][\p{L}\d &’'-]{0,70}?)\s+(?:only )?(?:if|when|once|after|subject to|pending)\s+(.+)$/iu.exec(normalized)
+  if(request){
+    const [,subject,condition]=request
+    const active=/^([\p{L}][\p{L} ’'-]{0,47}?)\s+(approves?|signs?[ -]off(?: on)?)(?: (?:it|this|them))?$/iu.exec(condition!)
+    const passive=/^(?:(?:it is )?approved by|(?:written )?(?:approval|sign[ -]off) (?:from|by))\s+([\p{L}][\p{L} ’'-]{0,47})$/iu.exec(condition!)
+    const possessive=/^(our|my|your|(?:the |our |my )?[\p{L} -]{1,38}['’]s)\s+(?:written )?(?:approval|sign[ -]off)$/iu.exec(condition!)
+    const owner=possessive?.[1]?.replace(/['’]s$/i,'')
+    const actor=active?.[1]??passive?.[1]??(owner&&(/^(our|my)$/i.test(owner)?'you':owner))
+    if(actor&&!/\b(?:if|not|unless|might|maybe|may|can|will|either|or|to|is|needs?)\b/i.test(actor))
+      return approvalQuestion(subject!.replace(/^.*\band (?:include|add|offer|enable|use)\s+/i,''),actor,active?.[2])
+  }
+}
+
 export function conditionalQuestion(text:string){
-  const approval=/^(?:please )?(?:add|include|use|enable|provide|offer)\s+(.{1,65}?)\s+(?:only )?if\s+(.{1,48}?)\s+approves?$/i.exec(text)
-  if(approval)return (/\bapprove$/i.test(text)?'Have ':'Has ')+approval[2]+' approved '+approval[1]+'? '+approvalTiming
+  const question=namedApproval(text)
+  if(question)return question
   const optional=/^(?:maybe|possibly|optionally|perhaps)\s+(?:add|include|use|enable|provide|offer)\s+(.{1,60}?)(?:\s+later)?$/i.exec(text)
   if(optional)return 'Should we include '+optional[1]+' now or leave it for later?'
   const depends=/^(?:please )?(?:add|include|use|enable|provide|offer|create|design|build|deliver)\s+([\p{L}\d][\p{L}\d -]{1,60}?)\s+(?:only )?(?:if|when|unless|subject to)\b/iu.exec(text)

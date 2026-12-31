@@ -172,6 +172,9 @@ export function reviewSuggestions(source:Source,rows:Row[],result:unknown):Propo
     const target=replacement??alternative(rows,link,question)
     // Show the complete proposed wording before selection. Keep a known approval
     // dependency distinct from the due date even when the model omits it.
+    // An optional paraphrase cannot discard a named approver and ask who it is again.
+    if(target?.question.endsWith(approvalTiming)&&!caution&&/\bwho(?:se)?\b/i.test(question)&&/\b(?:approv\w*|sign[ -]?off)\b/i.test(question))
+      question=target.question
     const localFollowup=!!target?.question.endsWith(approvalTiming)&&!caution&&
       !/\b(?:when|by what|deadline|date|how soon|timeframe|how long|timing)\b/i.test(question)
     if(localFollowup)question+=' '+approvalTiming

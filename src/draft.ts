@@ -2,7 +2,7 @@ import {BriefProject} from './review.js'
 import type {Evidence,Kind} from './model.js'
 import type {Privacy} from './privacy.js'
 
-import { clauses, evidenceFor, isReference, snippet, untrusted } from './clauses.js'
+import { clauses, evidenceFor, isReference, snippet, untrusted, politePrefix } from './clauses.js'
 import { checkConflicts } from './conflicts.js'
 import {countKey,deadlineKey} from './checks.js'
 import type { Finding } from './conflicts.js'
@@ -48,10 +48,16 @@ export function draft(text: string, settings?: Privacy): BriefProject {
   const inclusions=sourceClauses.filter(c=>!untrusted(c.quote)&&!isReference(c.quote)&&!c.heading&&
     !L.tentative.test(c.quote)&&!L.exclusion.test(c.quote)&&!c.quote.endsWith('?')&&included.test(c.quote)&&sample.test(c.quote))
   const commonDates=new Map<Evidence,Finding[]>()
-  for(const clause of sourceClauses){
-    const {quote,heading}=clause
-    const body=quote.replace(/[.!?]$/,'').trim()
-    const refs=evidenceFor(clause)
+  for(const original of sourceClauses){
+    const {quote,heading}=original
+    const refs=evidenceFor(original)
+    const prefix=original.directRequest?politePrefix.exec(quote)?.[0]:
+      original.inclusion?/^(?:just|only|instead)\s+/i.exec(quote)?.[0]:
+      /^just\s+(?=(?:show|display|list|include|allow|let|add|provide|create|design|build|deliver|use)\b)/i.exec(quote)?.[0]
+    // Match offsets against a slice of the original, including CRLF and emoji.
+    // The full source quote remains visible when reviewing the decision.
+    const clause=prefix?{...original,...snippet(original,prefix.length,quote.length-prefix.length)}:original
+    const body=clause.quote.replace(/[.!?]+$/,'').trim()
     if(untrusted(quote)){
       add('Source to review','constraint','',refs,'Which part of this text belongs in the project scope?',96)
       continue
@@ -66,7 +72,8 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     const excludedHeading=/^(out of scope|not included|exclusion)/.test(heading)
     const testHeading=/^(?:acceptance|success) criteria/.test(heading)
     const polarity=body.replace(/\b(?:no later than|no earlier than|no more than|no fewer than|no less than|not more than|not less than|not only|(?:must not|should not|cannot|not) exceed(?:ing)?)\b/gi,'')
-    const conditional=L.tentative.test(polarity.replace(/^could you /i,''))||quote.endsWith('?')
+    const conditional=L.tentative.test(polarity)||(!original.directRequest&&
+      (quote.endsWith('?')||politePrefix.test(quote)))
     const subject=body.replace(L.requestPrefix,'')
     const testable=L.acceptance.test(body)||testHeading
     // Preserve a monetary limit independently of the items outside that limit.
@@ -123,11 +130,20 @@ export function draft(text: string, settings?: Privacy): BriefProject {
       add('Business rule','constraint',body,refs)
       continue
     }
-    if(!excludedHeading&&!quote.endsWith('?')&&!testable&&!L.handoff.test(body)&&!L.assigned.test(body)){
+    // An identified approver is evidence of a condition, not approval.
+    const approval=!excludedHeading&&!testable&&!L.exclusion.test(polarity)&&
+      /\b(?:approv\w*|sign[ -]?off)\b/i.test(body)&&intent.namedApproval(body.replace(politePrefix,''))
+    if(approval){
+      add('Conditional request','constraint','',refs,approval,85)
+      continue
+    }
+    if(!excludedHeading&&!quote.endsWith('?')&&!testable&&!L.handoff.test(body)&&!L.assigned.test(body)&&!politePrefix.test(body)){
       const parts=operations(body)
       if(parts){
         for(const part of parts){
-          const item=add(part.label,part.kind,title(part.value),refs,part.question,part.priority)
+          const question=part.label==='Conditional request'&&/\b(?:approv\w*|sign[ -]?off)\b/i.test(body)?
+            intent.conditionalQuestion(body):part.question
+          const item=add(part.label,part.kind,title(part.value),refs,question,part.priority)
           if(part.kind==='deliverable')tasks.push(item)
           if(part.subject)conditions.push({item,subject:part.subject})
         }
@@ -136,7 +152,9 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     }
     if(conditional&&!/^(?:pass if|we (?:will )?accept .{1,35} if)\b/i.test(body)){
       const parent=/^with optional/i.test(body)?tasks.at(-1):undefined
-      add('Conditional request','constraint','',refs,intent.conditionalQuestion(body),85,parent)
+      const ask=politePrefix.test(body)&&!/\b(?:approv\w*|sign[ -]?off)\b/i.test(body)?
+        'Which parts of this request should we commit to, and what still needs a decision?':intent.conditionalQuestion(body)
+      add('Conditional request','constraint','',refs,ask,85,parent)
       continue
     }
     if(excludedHeading||L.exclusion.test(polarity)){
@@ -159,6 +177,20 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     const wording=clean(body)
     if(!hasWords(wording)||terms.length&&/\b(?:should be|must be|needs? to be|make it|should look|must look|feels?|looks?|should have|should feel|should work|be|to be|is)$/i.test(wording))continue
     const date=L.date.exec(body)??L.bareDate.exec(body)
+    // “Both guides are due” can describe two units of a single output.
+    const namedBatch=date&&/^(both|all)\s+([\p{L}-]+(?:\s+[\p{L}-]+){0,2}?)\s+are due\b/iu.exec(body)
+    if(date&&namedBatch&&!/^(?:items|deliverables|outputs)$/i.test(namedBatch[2]!)){
+      const parent=taskForDate(tasks,namedBatch[2]!)
+      const count=items.find(r=>r.kind==='quantity'&&r.task===parent&&r.value)
+      const sure=parent&&count&&(!/^both$/i.test(namedBatch[1]!)||/^(?:two|2)\s/i.test(count.value))&&
+        !L.uncertainDate(date[0])&&!L.date.test(body.slice(date.index+date[0].length))&&!/\bor\b/i.test(body)
+      if(sure){
+        const item=add('Delivery date','date',date[0],refs,'',0,parent)
+        deadlines.push({item,target:workName(parent.value)})
+      }else add('Timing','date','',refs,'Which deliverables does this deadline cover?',94)
+      hasDeadline=true
+      continue
+    }
     if(date&&/^(?:both|all)(?: (?:items|deliverables|outputs))? (?:are |must be )?(?:due |ready )?(?:by|on|before) /i.test(body)){
       const group=tasks.filter(t=>t.label!=='Separate quote')
       commonDates.set(refs.at(-1)!,group)
@@ -176,7 +208,7 @@ export function draft(text: string, settings?: Privacy): BriefProject {
     const taskText=clean(subject)
     const implicit=!!date&&/^(?:the )?(?:final |finished |completed )?(?:[\p{L}-]+ ){0,3}(?:drawings?|plans?|files?|documents?|reports?|artwork|posters?|designs?|mockups?|wireframes?|illustrations?|manuals?|guides?|translations?|renders?|proofs?|videos?|photographs?|photos?|deliverables?) (?:are |is )?due\b/iu.test(body)&&
       !/^(?:the )?(?:first |initial |pilot )/i.test(body)
-    const isTask=!!(clause.continuation||L.action.test(taskText)||migration.test(taskText)||L.requestPrefix.test(body)||/^an? /i.test(taskText)||/^deliverable/.test(heading))
+    const isTask=!!(original.continuation||L.action.test(taskText)||migration.test(taskText)||L.requestPrefix.test(body)||/^an? /i.test(taskText)||/^deliverable/.test(heading))
     if((testable||L.metric.test(body)) && !L.budget.test(body)){
       if(!terms.length) add('Acceptance criterion','acceptance',body,refs)
       continue
@@ -200,6 +232,13 @@ export function draft(text: string, settings?: Privacy): BriefProject {
         const amount=body.match(/(?:[₹$£€]|INR|USD)?\s*\d[\d,]*(?:\.\d+)?\s*[kK]?/)
         if(amount)cost.comparison={key:'budget',choice:normalized(amount[0]).replace(/ /g,''),label:'Budget conflict',ask:'Which budget should we use for this scope?'}
       }
+      continue
+    }
+    if(original.inclusion&&!L.action.test(taskText)&&!L.feature.test(taskText)){
+      if(/\b(?:is|are)\s+(?:allowed|fine|ok)$/i.test(wording))
+        add('Scope to review','scope','',refs,'Should we include '+wording.replace(/\s+(?:is|are)\s+(?:allowed|fine|ok)$/i,'')+' in this release?',87)
+      else if(hasWords(wording)&&!/\b(?:either|or)\b/i.test(wording))add('Inclusion','scope',title(wording),refs)
+      else if(!terms.length)add('Scope to review','scope','',refs,'Which of these options should we include?',87)
       continue
     }
     if(/^(?:in scope|scope)\b/.test(heading)||/^scope\s*:|^(?:only|limited to)\b(?!.*\b(?:read|see|view|access|open|download)\b)/i.test(body)){
@@ -231,6 +270,7 @@ export function draft(text: string, settings?: Privacy): BriefProject {
       }
     }
     let core=withoutDate.replace(L.requestPrefix,'').trim()
+    if(original.directRequest)core=core.replace(/^(\S+)\s+(?:me|us)\s+/i,'$1 ')
     let task:Finding|undefined
     const onlyDate=delivery && (timingOnly.test(core)||/^(?:(?:it|this) )?(?:go live|live|launched|released)$/i.test(core)||(!isTask&&L.dateSubject.test(body)))
     if(!date&&/\b(?:deadline|delivery date|due date)\b/i.test(body)&&!terms.length){

@@ -363,11 +363,15 @@ export function Review({project,manual,restored,back,newProject,next,changePriva
         <button ref={previewButton} className={pending.length?'secondary':'primary'} disabled={!rows.length} onClick={next}>Preview &amp; copy <Icon name="arrow"/></button>
       </div>
     </div>
-    {confirmedCount>0&&<div className="reviewProgress">
+    {confirmedCount>0&&<div className={'reviewProgress'+(rows.length>=6?' longReview':'')}>
       <progress aria-label="Confirmed items approved" value={confirmedCount-pending.length} max={confirmedCount}/>
       <strong>{confirmedCount-pending.length} of {confirmedCount} approved</strong>
-      {!!questions.length&&<button className="textBtn accent" onClick={()=>document.querySelector('.rankedQuestions .asLink')?.focus()}>
-        {questions.length} client {questions.length===1?'question':'questions'} <Icon name="arrow" size={15}/></button>}
+      {!!questions.length&&<button className="textBtn accent" aria-label={questions.length+' client '+(questions.length===1?'question':'questions')}
+        onClick={()=>document.querySelector('.rankedQuestions .asLink')?.focus()}>
+        {questions.length} <span className="clientWord">client</span> {questions.length===1?'question':'questions'} <Icon name="arrow" size={15}/></button>}
+      {rows.length>=6&&<button className="textBtn accent mobileJump"
+        aria-label={pending.length?'Review pending items':'Open preview'}
+        onClick={pending.length?()=>open({type:'batch'}):next}>{pending.length?'Review':'Preview'}</button>}
     </div>}
     {warnings.issues.length>0&&<section className="notice consistency" role="alert">
       <strong>Check before copying</strong>

@@ -87,6 +87,7 @@ button.backReview{display:flex;margin:15px auto}
 .reviewProgress progress::-webkit-progress-bar{background:#e4e2ee}
 .reviewProgress progress::-webkit-progress-value{background:var(--mint);border-radius:8px}
 .reviewProgress button{margin-left:auto}
+.reviewProgress .mobileJump{display:none}
 .back{color:var(--dim)}
 .reviewColumns,.previewColumns{display:grid;grid-template-columns:minmax(0,36fr) minmax(0,64fr);gap:26px;align-items:start}
 .reviewColumns aside,.sticky{position:sticky;top:16px;max-height:calc(100vh - 26px);overflow:auto;scrollbar-width:thin;padding:2px}
@@ -252,6 +253,13 @@ dialog p{font-size:15px}
   .progress li+li:before{width:25px;margin:0 3px 0 12px}
 }
 @media(max-width:820px){
+  .reviewProgress.longReview{position:sticky;top:0;z-index:3;background:white;border-bottom:1px solid var(--line);padding:3px 4px;justify-content:space-between;gap:4px}
+  .reviewProgress.longReview button{margin:0;min-height:42px}
+  .reviewProgress.longReview .mobileJump{display:inline-flex}
+  .longReview ~ .reviewColumns :is(button,input,select,textarea,article,mark){scroll-margin-top:68px}
+  .longReview ~ .reviewColumns .item{padding:9px 13px 12px}
+  .longReview ~ .reviewColumns .groupHead{padding:11px 13px}
+  .longReview ~ .reviewColumns .itemTools{margin-top:6px;gap:7px}
   .filters{width:100%;margin:0}
   .nav{height:auto;grid-template-columns:1fr auto;gap:16px;padding:17px 5% 14px}
   .progress{grid-row:2;grid-column:1/-1;justify-self:center}
@@ -334,6 +342,8 @@ dialog p{font-size:15px}
   .editor .actions{position:sticky;bottom:-18px;margin:8px -5px -18px;background:white;border-top:1px solid var(--line);padding:12px 4px}
 }
 @media(max-width:510px){
+  .reviewProgress.longReview progress,.longReview .clientWord,.reviewProgress.longReview svg{display:none}
+  .reviewProgress.longReview strong,.reviewProgress.longReview button{font-size:13px}
   .heroArt{width:24%;top:8px;right:-5px}
   .hero h1{font-size:7vw}
   .hero p{max-width:340px}
