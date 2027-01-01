@@ -1,8 +1,10 @@
 # Phase 12: independent-style release review
 
+This record covers the earlier Render build. See the [Vercel release checks](vercel.md#verification-on-1-january-2027) for the current deployment.
+
 Date: 1 January 2027. Team Upright. This is an AI-assisted evaluation using fictional customer requests, not interviews with real customers or an independent penetration test.
 
-## Production baseline
+## Render baseline
 
 Tested the public Render application at commit `0c68bbb` through its UI. All five requests below returned a live Gemini response after explicit consent in Public mode. Confidential is the default. The cases are reproducible in `evaluation/phase12-requests.mjs`.
 
@@ -41,4 +43,4 @@ External Internet reference discovery and the three advanced Round 3 additions r
 | Usability | 8/10 | Review and copy worked; no independent human study, some redundant questions. |
 | **Total** | **85/100** | Estimated, not an official judge result. |
 
-Before release: team lead manually commits and pushes the patch without secrets, deploys the corresponding commit, repeats the theatre case and verifies the public URL. Update the submission PDF and test all submission links signed out. Do not report the local fixes as shipped until the deployment is verified.
+Original Render release checklist: team lead manually commits and pushes the patch without secrets, deploys the corresponding commit, repeats the theatre case and verifies the public URL. Update the submission PDF and test all submission links signed out. Do not report the local fixes as shipped until the deployment is verified.

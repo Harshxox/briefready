@@ -8,7 +8,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from backend.boundary import RequestBoundary
-from backend.gemini import Gemini, MaskedRequest, MaskedReply, MODEL, ProviderError, unique_object
+from backend.gemini import Gemini, MaskedRequest, MaskedReply, ProviderError, unique_object
+from backend.page import editor_html
 
 SITE = Path(__file__).resolve().parents[1] / "dist" / "site"
 ASSETS = {"style.css", "app.js", "app.js.LEGAL.txt", "mark.svg", "illustration.svg",
@@ -81,11 +82,8 @@ def create_app(provider=None, public_origin=""):
         page = SITE / "index.html"
         if not page.exists():
             return error("build_required", 503)
-        html = page.read_text(encoding="utf-8")
-        if provider is not None:
-            marker = ' data-simulation="true"' if provider.simulated else ''
-            html = html.replace("connect-src 'none'", "connect-src 'self'").replace(
-                "</head>", f'<meta name="briefready-model" content="{MODEL}"{marker}></head>')
+        html = editor_html(page.read_text(encoding="utf-8"), provider is not None,
+                           getattr(provider, "simulated", False))
         return HTMLResponse(html, headers={
             "Content-Security-Policy": "default-src 'self'; connect-src " +
             ("'self'" if provider else "'none'") + "; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
@@ -105,7 +103,17 @@ def create_app(provider=None, public_origin=""):
     return app
 
 
+def configured_origin(env):
+    explicit = env.get("BRIEFREADY_ORIGIN", "").strip() or env.get("RENDER_EXTERNAL_URL", "").strip()
+    if explicit or env.get("VERCEL") != "1":
+        return explicit
+    # Only trust deployment metadata, never a caller-supplied forwarded host.
+    host = env.get("VERCEL_PROJECT_PRODUCTION_URL") if env.get("VERCEL_ENV") == "production" else None
+    host = host or env.get("VERCEL_URL")
+    return f"https://{host}" if host else ""
+
+
 key = os.environ.get("GEMINI_API_KEY", "").strip()
-origin = os.environ.get("BRIEFREADY_ORIGIN", "").strip() or os.environ.get("RENDER_EXTERNAL_URL", "").strip()
+origin = configured_origin(os.environ)
 app = create_app(Gemini(key) if key else None, origin)
 del key

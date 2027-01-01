@@ -9,7 +9,8 @@ from pydantic import Field
 
 from backend.contracts import StrictRecord, Suggestion, Proposals, verify_output
 
-MODEL = "gemini-3.1-flash-lite"
+from backend.page import MODEL
+
 ENDPOINT = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
 MAX_BYTES = 131072
 KINDS = get_args(Suggestion.model_fields["kind"].annotation)

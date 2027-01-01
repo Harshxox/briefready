@@ -1,6 +1,8 @@
-# Phase 11 · Hosting BriefReady
+# Phase 11 | Render backup
 
-Upright uses one Render Free Python web service in Singapore. It builds the React app and serves it from FastAPI alongside the optional Gemini route. This keeps the API on the same origin and requires no database or running desktop. The service name is `briefready-upright`. Check its latest deploy status before sharing the link.
+[BriefReady on Vercel](https://briefready-upright.vercel.app/) is the primary deployment. See the [Vercel release guide](vercel.md) for the current setup.
+
+The [Render backup](https://briefready-upright.onrender.com/) uses one Python web service in Singapore. FastAPI serves the React build and the optional Gemini routes from the same origin. The instructions below apply only to Render.
 
 ## Render configuration
 
@@ -27,7 +29,7 @@ Render provides the port and the HTTPS URL. If using a custom domain, set `BRIEF
 3. In a private window, open the root page. Try “Design four museum panels. We will send images by 10 May. No stock photos. Keep it simple.” Check that 10 May is a client handoff and stock photos are excluded. Edit a question, approve the work, check the preview and copy the brief and checklist.
 4. Keep `GEMINI_API_KEY` unset for a local-only review. For optional AI, put a fresh restricted key in the service’s Environment settings, save and deploy, and test with fictional data. Never put it in the public bundle, Git or the submission. Client consent is still required. A free hosting plan does not guarantee free model usage.
 
-Render Free can take about a minute to wake after 15 minutes without traffic. The browser-only [backup editor](https://briefready-upright.aeity-system-5141.chatgpt.site) runs without the Python server. The two origins have independent browser storage. Run `npm run release:static` to build a new copy in a fresh directory under `dist`. Only upload the printed directory to a static host. It contains 25 browser files, has no AI endpoint and rejects unexpected credentials during packaging.
+Render Free can take about a minute to wake after 15 minutes without traffic. The browser-only [backup editor](https://briefready-upright.aeity-system-5141.chatgpt.site) runs without the Python server. Each site address has its own browser storage. Run `npm run release:static` to build a new copy in a fresh directory under `dist`. Only upload the printed directory to a static host. It contains 25 browser files, has no AI endpoint and rejects unexpected credentials during packaging.
 
 [Render Free limits](https://render.com/docs/free) · [Web service ports](https://render.com/docs/web-services) · [Deployment options](https://render.com/docs/deploys)
 

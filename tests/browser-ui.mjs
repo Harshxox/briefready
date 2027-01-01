@@ -20,6 +20,10 @@ try {
   const find=label=>[...doc.querySelectorAll('button')].find(b=>
     (b.getAttribute('aria-label') || b.textContent.trim())===label)
   const tick=()=>new Promise(resolve=>setTimeout(resolve,30))
+  const waitFor=async (predicate,message='Browser storage response timed out')=>{
+    for(let n=0;n<100&&!predicate();n++)await tick()
+    if(!predicate())throw Error(message)
+  }
   const click=async label=>{
     const button=find(label)
     if(!button||button.disabled) throw Error('Unavailable control '+label)
@@ -61,7 +65,8 @@ try {
   await click('Examples')
   check('Example picker shows all three sample requests',doc.querySelectorAll('.exampleList button').length===3)
   one('.exampleList button').click()
-  await tick()
+  // The dialog restores focus before the next animation frame focuses the editor.
+  await waitFor(()=>doc.activeElement===one('#request'),'Example did not focus the request field')
   check('Choosing a sample opens the editor and focuses its text',!!one('#request').value&&doc.activeElement===one('#request'))
   await input(one('#request'),'A private custom project')
   await click('Try an example')
@@ -409,10 +414,6 @@ try {
     dbOpens++
     return openDatabase(testDB,version)
   }})
-  const waitFor=async predicate=>{
-    for(let n=0;n<100&&!predicate();n++)await tick()
-    if(!predicate())throw Error('Browser storage response timed out')
-  }
   const togglePrivacy=async caption=>{
     const label=[...doc.querySelectorAll('dialog label')].find(el=>el.textContent.includes(caption))
     if(!label)throw Error('Missing privacy option '+caption)

@@ -1,119 +1,121 @@
 # BriefReady
 
-Upright · CodePulse 48
+**Upright | CodePulse 48 | Round 2**
 
-BriefReady turns one client request into an editable project brief, a checklist of agreed work and up to three clarification questions. The React editor and TypeScript review model run in your browser.
+[Open BriefReady](https://briefready-upright.vercel.app/) · [Service health](https://briefready-upright.vercel.app/health) · [Release verification](docs/vercel.md#verification-on-1-january-2027)
 
-## Review and reliability
+BriefReady turns a client message into an editable project brief, a deliverables checklist and up to three prioritised questions. Each confirmed or unclear decision links back to the client's wording. Missing decisions stay open until someone supplies evidence.
 
-[Phase 11 hosting and verification](docs/phase-11.md) explains the single Render web service, the browser-only backup and how to check a release without a Gemini key.
+The editor opens without a login. The first draft runs in the browser in **Confidential** mode. Gemini review is optional.
 
-[Phase 10.7 parsing and mobile review](docs/phase-10-7.md) covers conversational requests, mixed scope, known approvers, shared deadlines and five new browser walkthroughs using fictional requests.
+## Try a brief
 
-[Phase 10.6 usability and retest](docs/phase-10-6.md) covers inline corrections, quantity approval, questions-first sharing, the two checklist copies and five simulated reviewer sessions.
+Open the [live editor](https://briefready-upright.vercel.app/), choose **Start a brief**, paste this fictional request and select **Create brief**.
 
-[Phase 10.5 changes and verification](docs/phase-10-5.md) covers source checks, optional calculated totals, named pending decisions, per-task acceptance criteria, impact explanations and copying a checklist with work instructions. Run `npm.cmd run test:reliability` for the ten synthetic scenarios and regression cases.
+> Produce a short field guide. No maps. Our team will supply photos by Friday.
 
-## Website design
+| What the client said | How to review it |
+| --- | --- |
+| “Produce a short field guide.” | Confirm the field guide as the deliverable. Ask what “short” means. |
+| “No maps.” | Keep maps in the exclusions and out of the checklist. |
+| “Our team will supply photos by Friday.” | Friday is the client's photo handoff. The guide's delivery date is still missing. |
 
-**Start a brief** focuses the request box. **Try an example** opens a sample review when the editor is empty. **Examples** lets you pick and edit one of three requests. The homepage includes a motion control and respects reduced motion. See the [design and testing notes](docs/orbit-ui.md) for the template credit, local assets and integration details.
+1. Select a quote to highlight its source. Edit the draft wording or correct the evidence, then approve the items you have checked.
+2. Choose **Add client reply**, enter `Deliver by 14 March 2027. Add a summary.` and select **Add & match**. Review the suggested links. Select only the delivery date and approve it. The summary should stay out of the checklist.
+3. Choose **Withdraw** on that reply. Inspect the impact before confirming. The delivery date reopens while the field guide and exclusions stay in place.
+4. Choose **Preview & copy**. Check the client-facing text, then **Approve preview**. Copy the brief, checklist or questions separately, or download the reviewed text. Editing the brief requires a fresh preview.
 
-## Try the editor
+## Review tools
 
-Use Node 22 or later. From the repository root run the following commands. Skip the installation if the dependencies are already installed.
+- **Evidence and scope.** Filter by Confirmed, Unclear or Missing. Check quantities, responsibilities, dates, conditions, access rules and exclusions. Use **Applies to** to attach an instruction or acceptance criterion to a specific deliverable.
+- **Clarification.** Use **Clarify scope** to compare possible interpretations, check a private assumption and prioritise questions by impact. **Approve questions** lets you ask for missing details before the work is agreed.
+- **References.** Record which parts of an example the client wants to include, avoid or discuss. Reference links stay as text. Preferences can prompt questions but cannot approve work.
+- **Changes.** The [reply review](docs/phase-11-1.md) can match separate phrases to separate decisions. **Add reply** stores the message alone. **Add & match** proposes changes for review. The **Decision map** shows supporting quotes and direct dependencies. Removing a task also removes its linked details and questions.
+- **Sharing.** Copy tasks alone or choose **Copy with instructions**. Private assumptions and raw replies stay out of the client copy. If clipboard access is blocked, the editor offers selectable text.
+
+## How it works
+
+The React 18 and TypeScript editor uses local English-language rules to create the draft. FastAPI handles optional AI requests on the same origin. HTTPX calls Gemini 3.1 Flash Lite. Pydantic validates the response, and the browser checks evidence and duplicates before the reviewer selects changes.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | Reports service status and whether an AI key is configured. A live model response needs a separate test. |
+| `POST /api/suggestions` | Analyses one masked project request after consent. |
+| `POST /api/reply-links` | Analyses one separately approved, masked reply. The browser matches the result to the existing brief. |
+
+**To try Gemini**, open **Privacy settings** on a personal device, select **Internal** or **Public**, and choose **Review with Gemini** after creating a draft. For replies, choose **Analyse reply with Gemini** in the matching dialog. Check the exact outgoing text before each send. A timeout, quota error or invalid response leaves the local draft available.
+
+### Privacy and limits
+
+- Confidential mode keeps the current session in the tab. Shared-device mode disables AI, saved drafts and downloads.
+- A trusted device can hold one eligible draft in IndexedDB for seven days. This local copy is unencrypted. Reopening rechecks the source quotes and clears approvals. Saved drafts are separate for each browser and site address.
+- Check masking before sending. The rules can miss sensitive details, relative deadlines or unfamiliar wording. Human review is required before sharing.
+- [Round 3 plans](docs/round-3.md) cover adaptive follow-ups, conflict resolution across replies and evidence-aware version restoration.
+
+## Run locally
+
+Use Node.js 22 or newer. Run commands from the repository root. On Windows, use `npm.cmd` if PowerShell blocks `npm`.
+
+### Browser-only editor
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open [BriefReady on this computer](http://127.0.0.1:5173/). On Windows, `npm.cmd` also works in PowerShell. No sign-in, API key or Python server is needed for the editor.
+Open [localhost on port 5173](http://127.0.0.1:5173/). This mode needs only Node.js. `npm run build` writes the browser bundle to `dist/site/`.
 
-1. Paste a message or select **Weekly report**, then **Create brief**.
-2. Select a quote to highlight its source. Use the pencil to correct a field, edit a question or select exact evidence. Check each item before approving it. **Review all** shows all pending confirmations together.
-3. Use **Clarify scope** or **Explore** on a decision to compare an assumption privately, inspect two interpretations and save an optional question. Use **References** to record examples or ask the client for one.
-4. Use **Add client reply → Add & match** for local suggestions. Inspect each quote and target, then select the changes to approve. **Link decisions** still works for manual selection. Open **Decision map** to see the exact evidence and related details. Preview a replacement, withdrawal or cancellation before applying it.
-5. Select **Preview & copy**. Before any work is approved, **Approve questions** lets you copy available questions separately. Approve a task and its linked quantities to release work. Check the outgoing text, choose **Approve preview** and copy the brief, checklist or questions. **Copy with instructions** adds approved details and a reminder about any pending decisions. If clipboard access is blocked, select the text and copy manually.
+### Editor with FastAPI
 
-Use **Privacy settings** to switch modes or start manually. Confidential is the default. Only an explicit save on a trusted device keeps an eligible draft across sessions. Refreshing or closing the tab clears the current session. Local rules can miss requirements or misinterpret language. Always check the wording against the source.
-
-## Phase 11.1 reply review
-
-With the FastAPI server configured, Internal or Public mode on a personal device also offers **Analyse reply with Gemini** before editing matches. Check the masked reply and consent once. The server receives that reply alone. The browser matches evidence to existing decisions, with separate approval for client copy. See [tests and limits](docs/phase-11-1.md).
-
-## Optional Gemini review
-
-The local editor works independently. To try the same review flow with fixed fictional results, run `npm.cmd run test:review` and follow the [Phase 7 test steps](docs/phase-7.md). This starts a five-minute simulation on port 4179.
-
-For live suggestions, install the Python dependencies listed below and run `npm.cmd run dev:ai`. The launcher reads `GEMINI_API_KEY` from the shell first, then the Git-ignored `.env` file in the project root. If no key is configured it offers a hidden prompt in interactive terminals. To save a key locally, put `GEMINI_API_KEY=your-key-here` in that file and restart the launcher. Keep the file private. Configure a separate server secret for hosting.
-
-Open [the FastAPI editor](http://127.0.0.1:8000/), create a brief, then choose **Privacy settings → Internal → Review with Gemini**. Review the masked text before deciding whether to send it. Keep keys out of browser code, commits, screenshots and chat.
-
-## Phase 10 review checks
-
-Run `npm.cmd run test:phase10` to reproduce the five new cases and consistency checks without using API quota. The [test guide](docs/phase-10.md) includes the exact fictional messages, live Gemini observations and a manual test for editing an unsupported date. Review warnings link back to the affected items. Only problems in the approved output block preview approval.
-
-## Complex client requests
-
-Use `npm.cmd run test:phase9` for the offline regression checks. The [Phase 9 verification guide](docs/phase-9.md) includes five fictional messages, expected results, the live Gemini run and remaining limits. Review any proposed change of type before selecting it. Returning to the original text is especially important for conditional work, responsibilities and exclusions.
-
-## What works today
-
-- Keep original text, exact source positions and IDs alongside draft decisions.
-- Extract work, features, owners, counts, dates, constraints, exclusions and acceptance criteria using local English rules. Inspect possible conflicts and review the source before approving anything.
-- Filter the decisions by status. Use **Applies to** to link details to a deliverable. Select the right words in the editor and choose **Replace quotes** to correct evidence.
-- Check possible misunderstandings about quantities, dates, roles, conditions and exclusions. Choose questions by impact and adjust their priority. Only the top three distinct open questions appear in client copy.
-- Record sources and element-level preferences separately from evidence. Links stay as text. A reference can prompt a question but cannot approve a requirement.
-- Review extracted fields separately from their classification. Require a second approval for the current client preview.
-- Link separate phrases from one reply to different decisions. Replacing a reply gives it a new source number. Withdrawing the last supporting quote reopens just the affected field. Cancelling a task also removes its directly linked details and questions.
-- Screen sensitive text locally. Inspect a masked request in Internal or Public mode. On a configured server, opt into one Gemini call and select suggestions after comparing them with the local draft. Private assumptions and reference cards stay out of outgoing text.
-- Preview, mask and approve the client text before copying or downloading it. Shared devices block AI review, draft storage and downloads.
-- Explicitly save one eligible draft to this browser on a trusted device. Reopening checks expiry, structure and original quotes and clears approvals. This local copy is unencrypted and expires after seven days. An open attempt removes an expired copy.
-- FastAPI serves the editor, `GET /health` and `POST /api/suggestions`. Pydantic and the browser check suggestions against the exact source. A timeout or invalid result leaves the local draft intact.
-
-## Run the checks
-
-The tested environment uses Node 22.17.1, npm 11.6.2 and Python 3.10. No credentials are required. Run from the repository root in a Python environment of your choice. On Windows use `npm.cmd` if PowerShell blocks `npm`.
+After `npm ci`, use a Python environment with Python 3.12. For optional live AI, set `GEMINI_API_KEY` in your shell or the Git-ignored project-root `.env`. The shell takes precedence. The launcher can also prompt privately for a key.
 
 ```sh
-npm ci
-python -m pip install -r backend/requirements.txt
-npm run check
+python -m pip install -r requirements.txt
+npm run dev:ai
 ```
 
-The check command compiles the strict TypeScript project, bundles the React views and runs Node and Python tests. For the frontend build and Node tests, run `npm test`. For the standalone API check, run `npm run test:api`.
+Open [localhost on port 8000](http://127.0.0.1:8000/). Keep keys out of source code, screenshots, logs and commits.
 
-`npm run build` generates a static site in `dist/site/`. Only that folder is needed for static hosting over HTTPS. `npm run preview` serves the current build locally. Rebuild after editing the source.
+## Verification
 
-Run `npm run test:browser` and open http://127.0.0.1:4178/ to see the browser diagnostics. The local fixture closes after three minutes. It contains only fictional test data. For the health endpoint run `python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000 --no-access-log`.
+The 1 January 2027 release passed **455 checks** across the automated suites. The [Vercel verification record](docs/vercel.md) describes the test environments, live Gemini cases and limitations. The repeated live editor run is counted once.
 
-Run `npm run evaluate` for the local Phase 8 report on ten labelled requests and twenty boundary cases. Run `npm run compare` to check the comparison inputs offline. See the [evaluation guide](docs/phase-8.md) for recorded results, limitations, a manual walkthrough and the separate opt-in model comparison.
+| Command | What it checks |
+| --- | --- |
+| `npm run check` | TypeScript and React build, 270 JavaScript tests and 30 Python tests. No Gemini key required. |
+| `npm run test:browser` | Open [the local diagnostics](http://127.0.0.1:4178/) within three minutes for 8 browser and 147 editor checks. |
+| `npm run test:review` | [Simulated Gemini review](docs/phase-7.md) on port 4179 using fixed fictional responses. |
+| `npm run evaluate` | [Local evaluation](docs/phase-8.md) on ten labelled requests and twenty boundary cases. |
+| `npm run compare` | Offline validation of comparison inputs. The optional live comparison is documented in the evaluation guide. |
+
+The evaluation uses fictional requests and simulated reviews. The checks cover specific behaviours and do not measure accuracy on every client request.
+
+## Deployment
+
+**Vercel is the primary host.** The FastAPI entry point is `app.py`. The build in `vercel.json` prepares the public assets and sets up the editor for the configured AI mode. The production key lives in Vercel's environment settings.
+
+This project was deployed through the CLI. A GitHub push updates the source repository only. Follow the [Vercel release guide](docs/vercel.md) to publish future code changes. The [Render deployment](docs/phase-11.md) remains a separate backup. Static-only hosting supports the browser editor without the Python API.
 
 ## Project map
 
-| Location | Responsibility |
+| Area | Files |
 | --- | --- |
-| src/ui/ | Request, review, evidence editor and client preview screens |
-| src/workflow.ts | Editor changes, source selection and copy fallback |
-| scripts/ | Static build and local preview server |
-| src/draft.ts | Local analysis, gaps, task links and sample requests |
-| src/clauses.ts and src/language.ts | Source offsets, list context, wording, quantities and dates |
-| src/coverage.ts and src/relationships.ts | Source coverage, task links, group totals and optional calculations |
-| src/conflicts.ts | Compare access, scope, quantities, budgets and deadlines within one request |
-| src/clarify.ts and src/compare.ts | Local scenarios, alternatives, impact, open questions and private comparisons |
-| src/references.ts | Private reference cards and proposed questions |
-| src/model.ts | Typed decisions, error codes, evidence span checks |
-| src/trace.ts | Decision grouping, evidence changes, checklist and question differences |
-| src/review.ts | One in-memory session, approvals, dependencies and preview invalidation |
-| src/privacy.ts, src/screen.ts and src/client.ts | Device policy, detection, masking and client-facing text |
-| src/vault.ts | Opt-in IndexedDB save, validation, expiry and deletion |
-| src/ai.ts and src/ui/gemini.jsx | Consent, response checks, duplicate detection and selective import |
-| backend/ | Same-origin editor, health, request limits, Gemini extraction and Pydantic checks |
-| evaluation/ | Fictional inputs, local scoring and optional blind comparison |
-| tests/ and backend/tests/ | Evidence, approval, privacy, API and browser tests |
+| Editor, decision review and client preview | `src/ui/`, `src/workflow.ts` |
+| Local analysis and source evidence | `src/draft.ts`, `src/clauses.ts`, `src/language.ts`, `src/coverage.ts`, `src/conflicts.ts` |
+| Clarification and reference preferences | `src/clarify.ts`, `src/compare.ts`, `src/references.ts` |
+| Replies, dependencies and approvals | `src/reply.ts`, `src/relationships.ts`, `src/trace.ts`, `src/review.ts` |
+| Privacy, masking, local storage and export | `src/privacy.ts`, `src/screen.ts`, `src/vault.ts`, `src/client.ts` |
+| AI review and backend validation | `src/ai.ts`, `backend/app.py`, `backend/gemini.py`, `backend/contracts.py`, `backend/boundary.py` |
+| Deployment, build and testing | `app.py`, `backend/page.py`, `vercel.json`, `scripts/`, `tests/`, `backend/tests/`, `evaluation/` |
 
-Read the [Phase 1 verification record](docs/phase-1.md), [Phase 2 editor checks](docs/phase-2.md), [Phase 3 analysis checks](docs/phase-3.md), [Phase 4 clarification checks](docs/phase-4.md), [Phase 5 reply and cancellation checks](docs/phase-5.md), [Phase 6 privacy and security checks](docs/phase-6.md), [Phase 7 Gemini verification](docs/phase-7.md), [Phase 8 evaluation](docs/phase-8.md), [Round 2 plan](docs/round-2.md) and [final Round 3 commitments](docs/round-3.md).
+## Upright
 
-## Contributions
+| Contributor | Round 2 work |
+| --- | --- |
+| Harshdeep Sharma, team lead | Requirement analysis, architecture, AI integration and evaluation |
+| Aditi Pathak | Frontend editor, interface design and usability testing |
+| Alex Jilson | Backend APIs, security, testing and deployment |
 
-Use a task, a commit and a teammate review to record each person's actual work. Do not add client content, credentials or private notes to Git. OpenAI Codex helped prepare the starter, TypeScript review logic, local analysis and clarification rules, reference handling, reply mapping and change previews, privacy controls, draft storage, backend safeguards, optional Gemini review, React interface, fictional evaluation cases, scoring, blind comparison tools, tests and documentation under Harshdeep's direction. Role allocations describe planned work.
+**AI disclosure.** ChatGPT and Codex assisted with planning, implementation, testing, deployment and documentation. The team used fictional requests for evaluation. Google Gemini provides the optional runtime analysis described above.
+
+[Round 2 plan](docs/round-2.md) · [Interface and asset credits](docs/orbit-ui.md) · [Development and test notes](docs/) · [Earlier Render evaluation](docs/phase-12.md)
